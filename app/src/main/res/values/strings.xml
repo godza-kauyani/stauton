@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Staunton</string>
+
+    <!-- Navigation -->
+    <string name="nav_play">Play</string>
+    <string name="nav_puzzles">Puzzles</string>
+    <string name="nav_openings">Openings</string>
+    <string name="nav_archive">Archive</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_analysis">Analysis</string>
+
+    <!-- Auth -->
+    <string name="auth_tagline">Study deeper. Play sharper.</string>
+    <string name="auth_subtitle">Connect local OEX chess engines, customize your board and piece sets, drill tactical puzzles and openings, and sync exportable PGN archives to the cloud.</string>
+    <string name="auth_sign_in_google">Sign in with Google</string>
+    <string name="auth_signing_in">Signing in…</string>
+    <string name="auth_feature_engines">Local OEX &amp; UCI engines</string>
+    <string name="auth_feature_analysis">Move analysis &amp; PGN export</string>
+    <string name="auth_feature_puzzles">Tactics trainer &amp; opening book</string>
+    <string name="auth_feature_sync">Private cloud sync</string>
+    <string name="auth_privacy_note">Your games, notes, puzzle rating, and board preferences are stored privately in your account.</string>
+
+    <!-- Play & Board -->
+    <string name="cd_settings">Open settings and engines</string>
+    <string name="cd_new_game">Start a new game</string>
+    <string name="cd_flip_board">Flip board orientation</string>
+    <string name="cd_step_first">Jump to starting position</string>
+    <string name="cd_step_prev">Previous move</string>
+    <string name="cd_step_next">Next move</string>
+    <string name="cd_step_last">Jump to latest move</string>
+    <string name="cd_toggle_engine">Toggle live engine analysis</string>
+    <string name="cd_save_game">Save game to cloud archive</string>
+    <string name="cd_export_pgn">Export PGN or FEN</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_hint">Show tactical hint</string>
+    <string name="cd_more_options">More game options</string>
+    <string name="cd_undo_move">Undo last move</string>
+    <string name="cd_rescan_engines">Rescan installed OEX engines</string>
+
+    <string name="action_new_game">New Game</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_hint">Hint</string>
+    <string name="action_solution">Solution</string>
+    <string name="action_next_puzzle">Next Puzzle</string>
+    <string name="action_analyze">Analyze</string>
+    <string name="action_import_pgn">Import PGN</string>
+    <string name="action_export_pgn">Export PGN</string>
+    <string name="action_share_pgn">Share PGN file</string>
+    <string name="action_copy_pgn">Copy PGN</string>
+    <string name="action_copy_fen">Copy FEN</string>
+    <string name="action_sign_out">Sign out</string>
+    <string name="action_start_game">Start Match</string>
+    <string name="action_resign">Resign</string>
+    <string name="action_offer_draw">Claim Draw</string>
+    <string name="action_promote_title">Promote Pawn</string>
+    <string name="action_practice_opening">Drill Line</string>
+    <string name="action_play_from_here">Play vs Engine</string>
+
+    <!-- Status -->
+    <string name="status_white_to_move">White to move</string>
+    <string name="status_black_to_move">Black to move</string>
+    <string name="status_check">Check</string>
+    <string name="status_checkmate">Checkmate</string>
+    <string name="status_stalemate">Stalemate</string>
+    <string name="status_draw_material">Draw · Insufficient material</string>
+    <string name="status_draw_fifty">Draw · 50-move rule</string>
+    <string name="status_draw_repetition">Draw · Threefold repetition</string>
+    <string name="status_thinking">Engine thinking…</string>
+    <string name="status_saved_cloud">Saved to cloud archive</string>
+    <string name="status_copied">Copied to clipboard</string>
+
+    <!-- Empty states -->
+    <string name="empty_archive_title">Your archive is quiet</string>
+    <string name="empty_archive_body">Finish a match and tap save, or import any PGN file to inspect move accuracy, evaluation swings, and export annotated games.</string>
+    <string name="empty_oex_title">No external OEX engines found</string>
+    <string name="empty_oex_body">Install any Open Exchange (OEX) chess engine app (such as Stockfish OEX) on this device, then tap Rescan. Staunton’s built-in engine is ready right now.</string>
+
+    <!-- Puzzles -->
+    <string name="puzzles_title">Tactics</string>
+    <string name="puzzles_rating">Rating</string>
+    <string name="puzzles_streak">Streak</string>
+    <string name="puzzles_solved">Solved</string>
+    <string name="puzzles_your_turn_white">Find the best move for White</string>
+    <string name="puzzles_your_turn_black">Find the best move for Black</string>
+    <string name="puzzles_correct_step">Strong move! Keep going…</string>
+    <string name="puzzles_solved_msg">Puzzle solved!</string>
+    <string name="puzzles_wrong_msg">Not quite — try another tactic.</string>
+
+    <!-- Openings -->
+    <string name="openings_title">Opening Book</string>
+    <string name="openings_search_hint">Search opening or ECO (e.g. Sicilian, B90)</string>
+    <string name="openings_explore">Explore</string>
+    <string name="openings_drill">Drill</string>
+    <string name="openings_mastered">Mastered</string>
+
+    <!-- Archive & Analysis -->
+    <string name="archive_title">Archive</string>
+    <string name="archive_search_hint">Search players, openings, or events</string>
+    <string name="analysis_run">Run Engine Review</string>
+    <string name="analysis_running">Analyzing game…</string>
+    <string name="analysis_eval_graph">Evaluation Advantage</string>
+    <string name="analysis_white_acc">White accuracy</string>
+    <string name="analysis_black_acc">Black accuracy</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Studio &amp; Engines</string>
+    <string name="settings_engines">Chess Engines</string>
+    <string name="settings_board_theme">Board Theme</string>
+    <string name="settings_piece_set">Piece Set</string>
+    <string name="settings_preferences">Board &amp; Notation</string>
+    <string name="settings_account">Cloud Sync &amp; Account</string>
+</resources>

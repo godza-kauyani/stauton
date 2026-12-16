@@ -1,0 +1,210 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPastOrNowTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(val, maxSize) {
+      return val is list && val.size() <= maxSize && (val.size() == 0 || val[0] is string);
+    }
+
+    function isValidIntList(val, maxSize) {
+      return val is list && val.size() <= maxSize && (val.size() == 0 || val[0] is int);
+    }
+
+    // --- Entity Validation Blueprints ---
+
+    function isValidUserProfile(data) {
+      return data.userId == request.auth.uid &&
+        isValidString(data.displayName, 0, 100) &&
+        data.puzzleRating is int && data.puzzleRating >= 0 && data.puzzleRating <= 4000 &&
+        data.puzzleStreak is int && data.puzzleStreak >= 0 && data.puzzleStreak <= 100000 &&
+        data.bestPuzzleStreak is int && data.bestPuzzleStreak >= 0 && data.bestPuzzleStreak <= 100000 &&
+        data.puzzlesSolved is int && data.puzzlesSolved >= 0 && data.puzzlesSolved <= 1000000 &&
+        data.puzzlesAttempted is int && data.puzzlesAttempted >= 0 && data.puzzlesAttempted <= 1000000 &&
+        isValidStringList(data.solvedPuzzleIds, 500) &&
+        isValidStringList(data.masteredOpeningIds, 200) &&
+        isValidString(data.boardThemeId, 1, 40) &&
+        isValidString(data.pieceSetId, 1, 40) &&
+        (!('customLightHex' in data) || data.customLightHex == null || (data.customLightHex is int && data.customLightHex >= 0 && data.customLightHex <= 4294967295)) &&
+        (!('customDarkHex' in data) || data.customDarkHex == null || (data.customDarkHex is int && data.customDarkHex >= 0 && data.customDarkHex <= 4294967295)) &&
+        (!('customHighlightHex' in data) || data.customHighlightHex == null || (data.customHighlightHex is int && data.customHighlightHex >= 0 && data.customHighlightHex <= 4294967295)) &&
+        data.appAppearance in ['DARK', 'LIGHT', 'SYSTEM'] &&
+        data.figurineNotation is bool &&
+        data.showCoordinates is bool &&
+        data.showLegalMoves is bool &&
+        data.showEvalBar is bool &&
+        data.showBestMoveArrow is bool &&
+        data.soundEnabled is bool &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    function isValidSavedGame(data) {
+      return data.userId == request.auth.uid &&
+        isValidString(data.whiteName, 1, 80) &&
+        isValidString(data.blackName, 1, 80) &&
+        isValidString(data.eventName, 0, 100) &&
+        isValidString(data.siteName, 0, 100) &&
+        isValidString(data.datePlayed, 0, 20) &&
+        data.result in ['1-0', '0-1', '1/2-1/2', '*'] &&
+        isValidString(data.termination, 0, 60) &&
+        isValidString(data.ecoCode, 0, 10) &&
+        isValidString(data.openingName, 0, 120) &&
+        isValidString(data.pgn, 1, 50000) &&
+        isValidString(data.finalFen, 10, 200) &&
+        data.moveCount is int && data.moveCount >= 0 && data.moveCount <= 1000 &&
+        isValidString(data.engineName, 0, 100) &&
+        data.playerSide in ['WHITE', 'BLACK', 'BOTH'] &&
+        data.analyzed is bool &&
+        (!('whiteAccuracy' in data) || data.whiteAccuracy == null || (data.whiteAccuracy is number && data.whiteAccuracy >= 0 && data.whiteAccuracy <= 100)) &&
+        (!('blackAccuracy' in data) || data.blackAccuracy == null || (data.blackAccuracy is number && data.blackAccuracy >= 0 && data.blackAccuracy <= 100)) &&
+        (!('evalsCp' in data) || data.evalsCp == null || isValidIntList(data.evalsCp, 600)) &&
+        isValidString(data.notes, 0, 2000) &&
+        isValidPastOrNowTimestamp(data.createdAt) &&
+        isValidPastOrNowTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'puzzleRating', 'puzzleStreak', 'bestPuzzleStreak',
+          'puzzlesSolved', 'puzzlesAttempted', 'solvedPuzzleIds', 'masteredOpeningIds',
+          'boardThemeId', 'pieceSetId', 'appAppearance', 'figurineNotation',
+          'showCoordinates', 'showLegalMoves', 'showEvalBar', 'showBestMoveArrow',
+          'soundEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'puzzleRating', 'puzzleStreak', 'bestPuzzleStreak',
+          'puzzlesSolved', 'puzzlesAttempted', 'solvedPuzzleIds', 'masteredOpeningIds',
+          'boardThemeId', 'pieceSetId', 'customLightHex', 'customDarkHex', 'customHighlightHex',
+          'appAppearance', 'figurineNotation', 'showCoordinates', 'showLegalMoves',
+          'showEvalBar', 'showBestMoveArrow', 'soundEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidUserProfile(incoming()) &&
+        isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'puzzleRating', 'puzzleStreak', 'bestPuzzleStreak',
+          'puzzlesSolved', 'puzzlesAttempted', 'solvedPuzzleIds', 'masteredOpeningIds',
+          'boardThemeId', 'pieceSetId', 'customLightHex', 'customDarkHex', 'customHighlightHex',
+          'appAppearance', 'figurineNotation', 'showCoordinates', 'showLegalMoves',
+          'showEvalBar', 'showBestMoveArrow', 'soundEnabled', 'createdAt', 'updatedAt'
+        ]) && (
+          // Action: Update puzzle stats
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'puzzleRating', 'puzzleStreak', 'bestPuzzleStreak',
+            'puzzlesSolved', 'puzzlesAttempted', 'solvedPuzzleIds', 'updatedAt'
+          ]) ||
+          // Action: Update mastered openings
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'masteredOpeningIds', 'updatedAt'
+          ]) ||
+          // Action: Update board/app preferences and display name
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'boardThemeId', 'pieceSetId',
+            'customLightHex', 'customDarkHex', 'customHighlightHex',
+            'appAppearance', 'figurineNotation', 'showCoordinates',
+            'showLegalMoves', 'showEvalBar', 'showBestMoveArrow',
+            'soundEnabled', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /games/{gameId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(gameId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(gameId) &&
+          incoming().keys().hasAll([
+            'userId', 'whiteName', 'blackName', 'eventName', 'siteName',
+            'datePlayed', 'result', 'termination', 'ecoCode', 'openingName',
+            'pgn', 'finalFen', 'moveCount', 'engineName', 'playerSide',
+            'analyzed', 'notes', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'whiteName', 'blackName', 'eventName', 'siteName',
+            'datePlayed', 'result', 'termination', 'ecoCode', 'openingName',
+            'pgn', 'finalFen', 'moveCount', 'engineName', 'playerSide',
+            'analyzed', 'whiteAccuracy', 'blackAccuracy', 'evalsCp', 'notes',
+            'createdAt', 'updatedAt'
+          ]) &&
+          isValidSavedGame(incoming());
+
+        allow update: if isSignedIn() &&
+          isValidSavedGame(incoming()) &&
+          isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(gameId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().keys().hasOnly([
+            'userId', 'whiteName', 'blackName', 'eventName', 'siteName',
+            'datePlayed', 'result', 'termination', 'ecoCode', 'openingName',
+            'pgn', 'finalFen', 'moveCount', 'engineName', 'playerSide',
+            'analyzed', 'whiteAccuracy', 'blackAccuracy', 'evalsCp', 'notes',
+            'createdAt', 'updatedAt'
+          ]) && (
+            // Action: Save automated analysis results
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'analyzed', 'whiteAccuracy', 'blackAccuracy', 'evalsCp', 'pgn', 'updatedAt'
+            ]) ||
+            // Action: Edit game notes or metadata/continuation
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'whiteName', 'blackName', 'eventName', 'result', 'termination',
+              'ecoCode', 'openingName', 'pgn', 'finalFen', 'moveCount',
+              'notes', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(gameId);
+      }
+    }
+  }
+}

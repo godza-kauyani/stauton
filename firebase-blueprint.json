@@ -1,0 +1,262 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's chess profile, puzzle trainer statistics, mastered openings, and board/appearance preferences synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Player display name shown on boards and PGN exports."
+        },
+        "puzzleRating": {
+          "type": "integer",
+          "description": "Current Elo-style tactical puzzle rating."
+        },
+        "puzzleStreak": {
+          "type": "integer",
+          "description": "Current consecutive solved puzzle count."
+        },
+        "bestPuzzleStreak": {
+          "type": "integer",
+          "description": "All-time highest consecutive solved puzzle streak."
+        },
+        "puzzlesSolved": {
+          "type": "integer",
+          "description": "Total number of puzzles solved."
+        },
+        "puzzlesAttempted": {
+          "type": "integer",
+          "description": "Total number of puzzles attempted."
+        },
+        "solvedPuzzleIds": {
+          "type": "array",
+          "description": "Bounded list of solved puzzle identifiers (up to 500)."
+        },
+        "masteredOpeningIds": {
+          "type": "array",
+          "description": "Bounded list of mastered opening book line identifiers (up to 200)."
+        },
+        "boardThemeId": {
+          "type": "string",
+          "description": "Selected board color theme identifier."
+        },
+        "pieceSetId": {
+          "type": "string",
+          "description": "Selected vector chess piece set identifier."
+        },
+        "customLightHex": {
+          "type": "integer",
+          "description": "Optional ARGB color integer for custom board light squares."
+        },
+        "customDarkHex": {
+          "type": "integer",
+          "description": "Optional ARGB color integer for custom board dark squares."
+        },
+        "customHighlightHex": {
+          "type": "integer",
+          "description": "Optional ARGB color integer for custom board highlight squares."
+        },
+        "appAppearance": {
+          "type": "string",
+          "enum": ["DARK", "LIGHT", "SYSTEM"],
+          "description": "Application light/dark appearance preference."
+        },
+        "figurineNotation": {
+          "type": "boolean",
+          "description": "Whether to render moves using chess figurine algebraic symbols."
+        },
+        "showCoordinates": {
+          "type": "boolean",
+          "description": "Whether to display algebraic rank and file labels on the board."
+        },
+        "showLegalMoves": {
+          "type": "boolean",
+          "description": "Whether to highlight legal destination squares."
+        },
+        "showEvalBar": {
+          "type": "boolean",
+          "description": "Whether to show the vertical engine evaluation gauge."
+        },
+        "showBestMoveArrow": {
+          "type": "boolean",
+          "description": "Whether to draw the top engine move arrow during analysis."
+        },
+        "soundEnabled": {
+          "type": "boolean",
+          "description": "Whether move sound effects are enabled."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated last update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "puzzleRating",
+        "puzzleStreak",
+        "bestPuzzleStreak",
+        "puzzlesSolved",
+        "puzzlesAttempted",
+        "solvedPuzzleIds",
+        "masteredOpeningIds",
+        "boardThemeId",
+        "pieceSetId",
+        "appAppearance",
+        "figurineNotation",
+        "showCoordinates",
+        "showLegalMoves",
+        "showEvalBar",
+        "showBestMoveArrow",
+        "soundEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedGame": {
+      "title": "SavedGame",
+      "description": "Cloud-synced chess match record containing full PGN notation, opening classification, analysis metrics, and per-ply evaluations.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Immutable Firebase Auth UID of the game owner."
+        },
+        "whiteName": {
+          "type": "string",
+          "description": "White player or engine name."
+        },
+        "blackName": {
+          "type": "string",
+          "description": "Black player or engine name."
+        },
+        "eventName": {
+          "type": "string",
+          "description": "PGN Event tag value."
+        },
+        "siteName": {
+          "type": "string",
+          "description": "PGN Site tag value."
+        },
+        "datePlayed": {
+          "type": "string",
+          "description": "PGN Date tag formatted as YYYY.MM.DD."
+        },
+        "result": {
+          "type": "string",
+          "enum": ["1-0", "0-1", "1/2-1/2", "*"],
+          "description": "Standard PGN result token."
+        },
+        "termination": {
+          "type": "string",
+          "description": "How the game concluded (e.g., Checkmate, Resignation, Stalemate)."
+        },
+        "ecoCode": {
+          "type": "string",
+          "description": "Detected ECO opening classification code."
+        },
+        "openingName": {
+          "type": "string",
+          "description": "Detected or tagged opening name."
+        },
+        "pgn": {
+          "type": "string",
+          "description": "Full Portable Game Notation text including headers and moves."
+        },
+        "finalFen": {
+          "type": "string",
+          "description": "FEN string of the final recorded position."
+        },
+        "moveCount": {
+          "type": "integer",
+          "description": "Total number of half-moves (plies) in the game."
+        },
+        "engineName": {
+          "type": "string",
+          "description": "Name of the chess engine used, if any."
+        },
+        "playerSide": {
+          "type": "string",
+          "enum": ["WHITE", "BLACK", "BOTH"],
+          "description": "Which side the human user played."
+        },
+        "analyzed": {
+          "type": "boolean",
+          "description": "Whether automated move-by-move analysis has been run."
+        },
+        "whiteAccuracy": {
+          "type": "number",
+          "description": "Optional computed accuracy percentage for White (0-100)."
+        },
+        "blackAccuracy": {
+          "type": "number",
+          "description": "Optional computed accuracy percentage for Black (0-100)."
+        },
+        "evalsCp": {
+          "type": "array",
+          "description": "Optional bounded list of per-ply centipawn evaluations from White's perspective (up to 600)."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional user study notes attached to the game."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-generated last update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "whiteName",
+        "blackName",
+        "eventName",
+        "siteName",
+        "datePlayed",
+        "result",
+        "termination",
+        "ecoCode",
+        "openingName",
+        "pgn",
+        "finalFen",
+        "moveCount",
+        "engineName",
+        "playerSide",
+        "analyzed",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Per-user profile, puzzle trainer statistics, mastered openings, and preferences."
+    },
+    "/users/{userId}/games/{gameId}": {
+      "schema": {
+        "$ref": "#/entities/SavedGame"
+      },
+      "description": "Per-user collection of saved chess games, exportable PGNs, and analysis data."
+    }
+  }
+}

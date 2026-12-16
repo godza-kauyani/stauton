@@ -1,0 +1,6 @@
+{
+  "name": "Staunton",
+  "description": "Chess GUI with local OEX UCI engine support, custom board themes and piece sets, move history analysis, PGN export with cloud sync, tactical puzzle trainer, and opening book repertoire.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
