@@ -48,11 +48,12 @@ class BuiltInEngine {
             )
         }
 
+        val requestedDepth = if (options.searchDepth <= 0) 4 else options.searchDepth
         val maxDepth = when {
             options.skillLevel <= 3 -> 1
             options.skillLevel <= 7 -> 2
-            options.skillLevel <= 13 -> minOf(options.searchDepth.coerceIn(2, 4), 3)
-            else -> options.searchDepth.coerceIn(3, 5)
+            options.skillLevel <= 13 -> minOf(requestedDepth.coerceIn(2, 4), 3)
+            else -> requestedDepth.coerceIn(3, 5)
         }
         val startMs = System.currentTimeMillis()
         deadlineMs = startMs + options.moveTimeMs.coerceIn(120, 4500)

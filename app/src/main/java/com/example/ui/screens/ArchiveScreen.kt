@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,9 +21,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.CloudDone
@@ -49,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,9 +93,9 @@ fun ArchiveScreen(
     val gamesState by sessionVm.gamesState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf("All") }
-    var showImportDialog by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("All") }
+    var showImportDialog by rememberSaveable { mutableStateOf(false) }
     var exportTarget by remember { mutableStateOf<SavedGame?>(null) }
     var deleteTarget by remember { mutableStateOf<SavedGame?>(null) }
 
@@ -142,66 +148,119 @@ fun ArchiveScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.archive_title),
-                    style = MaterialTheme.typography.headlineLarge
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useGrid = maxWidth >= 600.dp
+        val compactHeight = maxHeight < 500.dp
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (useGrid && compactHeight) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(0.75f)) {
+                        Text(
+                            text = stringResource(R.string.archive_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.CloudDone, null, tint = MoveBestColor, modifier = Modifier.size(13.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Synced to account",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text(stringResource(R.string.archive_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .testTag("archive_search_field")
+                    )
+                    FilledTonalButton(
+                        onClick = { showImportDialog = true },
+                        modifier = Modifier.testTag("import_pgn_button")
+                    ) {
+                        Icon(Icons.Rounded.UploadFile, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Import", maxLines = 1)
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 10.dp, top = 10.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.archive_title),
+                            style = MaterialTheme.typography.headlineLarge
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.CloudDone, null, tint = MoveBestColor, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Synced privately to your account",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    FilledTonalButton(
+                        onClick = { showImportDialog = true },
+                        modifier = Modifier.testTag("import_pgn_button")
+                    ) {
+                        Icon(Icons.Rounded.UploadFile, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Import")
+                    }
+                }
+
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(stringResource(R.string.archive_search_hint)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("archive_search_field")
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.CloudDone, null, tint = MoveBestColor, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = "Synced privately to your account",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = if (compactHeight) 4.dp else 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ARCHIVE_FILTERS.forEach { f ->
+                    FilterChip(
+                        selected = filter == f,
+                        onClick = { filter = f },
+                        label = { Text(f) }
                     )
                 }
             }
-            FilledTonalButton(
-                onClick = { showImportDialog = true },
-                modifier = Modifier.testTag("import_pgn_button")
-            ) {
-                Icon(Icons.Rounded.UploadFile, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Import")
-            }
-        }
-
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text(stringResource(R.string.archive_search_hint)) },
-            leadingIcon = { Icon(Icons.Rounded.Search, null) },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .testTag("archive_search_field")
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ARCHIVE_FILTERS.forEach { f ->
-                FilterChip(
-                    selected = filter == f,
-                    onClick = { filter = f },
-                    label = { Text(f) }
-                )
-            }
-        }
 
         when (val s = gamesState) {
             is UiState.Loading -> {
@@ -245,6 +304,24 @@ fun ArchiveScreen(
                         hasSearch = query.isNotBlank() || filter != "All",
                         onImport = { showImportDialog = true }
                     )
+                } else if (useGrid) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 320.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        gridItems(filtered, key = { it.id }) { game ->
+                            SavedGameCard(
+                                game = game,
+                                onAnalyze = { onOpenAnalysis(game.id) },
+                                onLoad = { onLoadOnBoard(game) },
+                                onExport = { exportTarget = game },
+                                onDelete = { deleteTarget = game }
+                            )
+                        }
+                    }
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -263,6 +340,7 @@ fun ArchiveScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -415,41 +493,86 @@ private fun SavedGameCard(
 
 @Composable
 private fun EmptyArchiveState(hasSearch: Boolean, onImport: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Image(
-            painter = painterResource(id = R.drawable.img_empty_games_1797410215968),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(150.dp)
-                .clip(RoundedCornerShape(75.dp))
-        )
-        Spacer(Modifier.height(18.dp))
-        Text(
-            text = if (hasSearch) "No matching games" else stringResource(R.string.empty_archive_title),
-            style = MaterialTheme.typography.headlineMedium,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = if (hasSearch) "Try a different player name, ECO code, or filter." else stringResource(R.string.empty_archive_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(max = 360.dp)
-        )
-        if (!hasSearch) {
-            Spacer(Modifier.height(18.dp))
-            Button(onClick = onImport) {
-                Icon(Icons.Rounded.UploadFile, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.action_import_pgn))
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val horizontal = maxWidth >= 520.dp && maxHeight < 340.dp
+        if (horizontal) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 28.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_empty_games_1797410215968),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(110.dp)
+                        .clip(RoundedCornerShape(55.dp))
+                )
+                Column(modifier = Modifier.widthIn(max = 360.dp)) {
+                    Text(
+                        text = if (hasSearch) "No matching games" else stringResource(R.string.empty_archive_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (hasSearch) "Try a different player name, ECO code, or filter." else stringResource(R.string.empty_archive_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (!hasSearch) {
+                        Spacer(Modifier.height(10.dp))
+                        Button(onClick = onImport) {
+                            Icon(Icons.Rounded.UploadFile, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.action_import_pgn))
+                        }
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_empty_games_1797410215968),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(150.dp)
+                        .clip(RoundedCornerShape(75.dp))
+                )
+                Spacer(Modifier.height(18.dp))
+                Text(
+                    text = if (hasSearch) "No matching games" else stringResource(R.string.empty_archive_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = if (hasSearch) "Try a different player name, ECO code, or filter." else stringResource(R.string.empty_archive_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(max = 360.dp)
+                )
+                if (!hasSearch) {
+                    Spacer(Modifier.height(18.dp))
+                    Button(onClick = onImport) {
+                        Icon(Icons.Rounded.UploadFile, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_import_pgn))
+                    }
+                }
             }
         }
     }
@@ -466,7 +589,10 @@ private fun ImportPgnDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.action_import_pgn), style = MaterialTheme.typography.headlineSmall) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedButton(onClick = onPickFile, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.FileOpen, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -477,8 +603,8 @@ private fun ImportPgnDialog(
                     onValueChange = { pgnText = it },
                     label = { Text("Or paste PGN notation") },
                     placeholder = { Text("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6") },
-                    minLines = 5,
-                    maxLines = 9,
+                    minLines = 3,
+                    maxLines = 7,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

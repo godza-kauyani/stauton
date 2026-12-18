@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,6 +54,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.chess.ChessEngineInfo
 import com.example.chess.ChessPosition
 import com.example.chess.Piece
 import com.example.chess.PieceColor
@@ -110,6 +115,40 @@ fun SettingsScreen(
 
     var showUciConsole by remember { mutableStateOf(false) }
     var nameDraft by remember(profile.displayName) { mutableStateOf(profile.displayName) }
+    var pendingLicenseEngine by remember { mutableStateOf<ChessEngineInfo?>(null) }
+
+    val licenseLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val pending = pendingLicenseEngine
+        pendingLicenseEngine = null
+        if (pending != null) {
+            if (result.resultCode == Activity.RESULT_OK) {
+                sessionVm.selectEngine(pending)
+            } else {
+                sessionVm.emitMessage("License check cancelled for ${pending.name}.")
+            }
+        }
+    }
+
+    val onPickEngine: (ChessEngineInfo) -> Unit = { engine ->
+        val licenseIntent = if (engine.id != selectedEngine.id) engine.oexEngine?.createLicenseCheckIntent() else null
+        if (licenseIntent != null) {
+            try {
+                pendingLicenseEngine = engine
+                licenseLauncher.launch(licenseIntent)
+            } catch (_: ActivityNotFoundException) {
+                pendingLicenseEngine = null
+                sessionVm.emitMessage("License verification activity unavailable for ${engine.name}.")
+            }
+        } else {
+            sessionVm.selectEngine(engine)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        sessionVm.rescanEngines(silent = true)
+    }
 
     val customLight = profile.customLightHex ?: BoardThemes.DEFAULT_CUSTOM_LIGHT
     val customDark = profile.customDarkHex ?: BoardThemes.DEFAULT_CUSTOM_DARK
@@ -160,8 +199,8 @@ fun SettingsScreen(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 600.dp),
+                    .widthIn(max = 680.dp)
+                    .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // --- 1. Chess Engines (OEX & Built-In) ---
@@ -172,9 +211,11 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Open Exchange (OEX) & UCI",
+                            text = "Open Exchange (OEX) · ChessEngineSupportLibrary",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            maxLines = 2
                         )
                         FilledTonalButton(
                             onClick = { sessionVm.rescanEngines(silent = false) },
@@ -212,35 +253,75 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .heightIn(min = 52.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(if (chosen) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else Color.Transparent)
-                                .clickable { sessionVm.selectEngine(engine) }
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .clickable { onPickEngine(engine) }
+                                .padding(horizontal = 6.dp, vertical = 6.dp)
+                                .testTag("engine_option_${engine.id}")
                         ) {
-                            RadioButton(selected = chosen, onClick = { sessionVm.selectEngine(engine) })
+                            RadioButton(selected = chosen, onClick = { onPickEngine(engine) })
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(engine.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = engine.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
                                     if (!engine.builtIn) {
                                         Spacer(Modifier.width(6.dp))
-                                        Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                                        Surface(shape = RoundedCornerShape(5.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                                             Text(
                                                 "OEX",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
                                             )
+                                        }
+                                        engine.targetAbi?.takeIf { it.isNotBlank() }?.let { abi ->
+                                            Spacer(Modifier.width(4.dp))
+                                            Surface(shape = RoundedCornerShape(5.dp), color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                                                Text(
+                                                    abi,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        }
+                                        if (engine.oexEngine?.requiresLicenseCheck() == true) {
+                                            Spacer(Modifier.width(4.dp))
+                                            Surface(shape = RoundedCornerShape(5.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+                                                Text(
+                                                    "License",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
+                                val subtitle = if (engine.builtIn) {
+                                    engine.author
+                                } else {
+                                    buildString {
+                                        append(engine.packageName ?: "Local OEX")
+                                        if (engine.version.isNotBlank()) append(" · ${engine.version}")
+                                    }
+                                }
                                 Text(
-                                    text = if (engine.builtIn) engine.author else "${engine.packageName ?: "Local OEX"}",
+                                    text = subtitle,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Spacer(Modifier.width(6.dp))
                             Icon(Icons.Rounded.Memory, null, tint = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                         }
                     }
@@ -273,9 +354,9 @@ fun SettingsScreen(
                     )
                     SliderRow(
                         label = "Search Depth",
-                        valueText = "Depth ${engineOpts.searchDepth}",
-                        value = engineOpts.searchDepth.toFloat(),
-                        range = 1f..12f,
+                        valueText = if (engineOpts.searchDepth <= 0) "Auto (time)" else "Depth ${engineOpts.searchDepth}",
+                        value = engineOpts.searchDepth.toFloat().coerceIn(0f, 24f),
+                        range = 0f..24f,
                         onValueChange = { sessionVm.updateEngineOptions(engineOpts.copy(searchDepth = it.toInt())) }
                     )
                     SliderRow(
@@ -313,6 +394,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { showUciConsole = !showUciConsole }
                             .padding(vertical = 6.dp)
@@ -328,11 +410,11 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.surfaceContainerLowest,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(140.dp)
+                                .height(160.dp)
                                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
                         ) {
                             Text(
-                                text = if (uciLog.isEmpty()) "No UCI traffic yet." else uciLog.takeLast(30).joinToString("\n"),
+                                text = if (uciLog.isEmpty()) "No UCI traffic yet." else uciLog.takeLast(40).joinToString("\n"),
                                 style = NotationTextStyle.copy(fontSize = 10.sp, lineHeight = 14.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
@@ -432,15 +514,25 @@ fun SettingsScreen(
                                         Icon(Icons.Rounded.Check, "Selected", tint = MaterialTheme.colorScheme.primary)
                                     }
                                 }
+                                val previewPieces = sampleTypes.map { Piece(PieceColor.WHITE, it) } +
+                                    sampleTypes.take(3).map { Piece(PieceColor.BLACK, it) }
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .border(1.dp, activeBoardTheme.frameColor, RoundedCornerShape(4.dp))
                                 ) {
-                                    sampleTypes.forEach { t ->
-                                        ChessPieceIcon(Piece(PieceColor.WHITE, t), style, Modifier.size(30.dp))
-                                    }
-                                    sampleTypes.take(3).forEach { t ->
-                                        ChessPieceIcon(Piece(PieceColor.BLACK, t), style, Modifier.size(30.dp))
+                                    previewPieces.forEachIndexed { idx, piece ->
+                                        val sqColor = if (idx % 2 == 0) activeBoardTheme.darkSquare else activeBoardTheme.lightSquare
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .background(sqColor)
+                                                .padding(vertical = 4.dp)
+                                        ) {
+                                            ChessPieceIcon(piece, style, Modifier.size(30.dp))
+                                        }
                                     }
                                 }
                             }

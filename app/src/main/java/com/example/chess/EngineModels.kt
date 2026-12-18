@@ -1,5 +1,6 @@
 package com.example.chess
 
+import com.kalab.chess.enginesupport.ChessEngine
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.pow
@@ -11,12 +12,19 @@ data class ChessEngineInfo(
     val packageName: String? = null,
     val executablePath: String? = null,
     val builtIn: Boolean = false,
-    val version: String = ""
+    val version: String = "",
+    val authority: String? = null,
+    val fileName: String? = null,
+    val versionCode: Int = 0,
+    val targetAbi: String? = null,
+    val licenseCheckActivity: String? = null,
+    val nativeExecutable: Boolean = false,
+    val oexEngine: ChessEngine? = null
 )
 
 data class EngineOptions(
     val skillLevel: Int = 12, // 1..20
-    val searchDepth: Int = 4, // 1..16
+    val searchDepth: Int = 0, // 0 = Auto (by think time), 1..24 = explicit depth cap
     val moveTimeMs: Int = 650, // 150..5000
     val threads: Int = 2, // 1..4
     val hashMb: Int = 32 // 8..256
@@ -34,6 +42,7 @@ data class EngineEvaluation(
 ) {
     fun formatScore(): String {
         if (mateIn != null) {
+            if (mateIn == 0) return if ((scoreCp ?: 0) >= 0) "1-0" else "0-1"
             val sign = if (mateIn > 0) "+" else "-"
             return "${sign}M${abs(mateIn)}"
         }
@@ -45,15 +54,21 @@ data class EngineEvaluation(
     }
 
     fun effectiveCp(): Int {
-        if (mateIn != null) return if (mateIn > 0) 2000 else -2000
+        if (mateIn != null) {
+            val whiteWins = if (mateIn == 0) (scoreCp ?: 0) >= 0 else mateIn > 0
+            return if (whiteWins) 2000 else -2000
+        }
         return (scoreCp ?: 0).coerceIn(-2000, 2000)
     }
 
     /**
-     * Smooth 0.04..0.96 fill ratio for White on the evaluation gauge.
+     * Smooth 0.04..0.96 fill ratio for White on the evaluation gauge (1.0/0.0 on checkmate).
      */
     fun whiteGaugeFraction(): Float {
-        if (mateIn != null) return if (mateIn > 0) 0.96f else 0.04f
+        if (mateIn != null) {
+            if (mateIn == 0) return if ((scoreCp ?: 0) >= 0) 1.0f else 0.0f
+            return if (mateIn > 0) 0.96f else 0.04f
+        }
         val cp = (scoreCp ?: 0).coerceIn(-1500, 1500)
         val winProb = 1.0 / (1.0 + 10.0.pow(-cp / 400.0))
         return winProb.toFloat().coerceIn(0.05f, 0.95f)

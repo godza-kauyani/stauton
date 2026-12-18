@@ -10,10 +10,20 @@ data class ChessPuzzle(
      */
     val solutionUci: List<String>,
     val rating: Int,
-    val theme: String, // "Mate in 1", "Mate in 2", "Back Rank", "Fork", "Pin & Skewer", "Sacrifice", "Endgame"
+    val theme: String,
     val hint: String,
     val explanation: String,
-    val endsInCheckmate: Boolean = false
+    val endsInCheckmate: Boolean = false,
+    val setupMoveUci: String? = null,
+    val preSetupFen: String? = null,
+    val themes: List<String> = listOf(theme),
+    val plays: Int = 0,
+    val popularity: Int? = null,
+    val opening: String? = null,
+    val gameUrl: String? = null,
+    val playersSummary: String? = null,
+    val isDaily: Boolean = false,
+    val source: String = "Lichess"
 )
 
 object PuzzleLibrary {

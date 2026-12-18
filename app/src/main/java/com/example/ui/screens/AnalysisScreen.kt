@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -50,6 +51,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -130,12 +133,12 @@ fun AnalysisScreen(
     }
     var whiteAcc by remember(game.id) { mutableStateOf(game.whiteAccuracy) }
     var blackAcc by remember(game.id) { mutableStateOf(game.blackAccuracy) }
-    var viewPly by remember(game.id) { mutableIntStateOf(0) }
-    var flipped by remember(game.id) { mutableStateOf(false) }
+    var viewPly by rememberSaveable(game.id) { mutableIntStateOf(0) }
+    var flipped by rememberSaveable(game.id) { mutableStateOf(false) }
     var analyzing by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
-    var notes by remember(game.id) { mutableStateOf(game.notes) }
-    var showExport by remember { mutableStateOf(false) }
+    var notes by rememberSaveable(game.id) { mutableStateOf(game.notes) }
+    var showExport by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(game.evalsCp) {
         if (game.evalsCp != null && game.evalsCp.isNotEmpty() && !analyzing) {
@@ -276,11 +279,12 @@ fun AnalysisScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    @Composable
+    fun HeaderBar(compact: Boolean) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 6.dp),
+                .padding(horizontal = if (compact) 0.dp else 4.dp, vertical = if (compact) 0.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("analysis_back_button")) {
@@ -289,7 +293,7 @@ fun AnalysisScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "${game.whiteName} vs ${game.blackName}",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -306,79 +310,75 @@ fun AnalysisScreen(
                 Icon(Icons.Rounded.Share, stringResource(R.string.cd_export_pgn))
             }
         }
+    }
 
-        Column(
+    @Composable
+    fun BoardWithEval(boardSize: Dp? = null) {
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .fillMaxWidth()
+                .then(if (boardSize != null) Modifier.height(boardSize) else Modifier.height(IntrinsicSize.Min)),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 560.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    EvaluationBar(
-                        evaluation = currentEval,
-                        flipped = flipped,
-                        modifier = Modifier.fillMaxHeight()
-                    )
-                    ChessBoardView(
-                        position = currentPos,
-                        boardTheme = boardTheme,
-                        pieceSet = pieceSet,
-                        flipped = flipped,
-                        interactive = false,
-                        showCoordinates = profile.showCoordinates,
-                        lastMove = if (safePly > 0) moves[safePly - 1].move.let { it.from to it.to } else null,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+            EvaluationBar(
+                evaluation = currentEval,
+                flipped = flipped,
+                modifier = Modifier.fillMaxHeight()
+            )
+            ChessBoardView(
+                position = currentPos,
+                boardTheme = boardTheme,
+                pieceSet = pieceSet,
+                flipped = flipped,
+                interactive = false,
+                showCoordinates = profile.showCoordinates,
+                lastMove = if (safePly > 0) moves[safePly - 1].move.let { it.from to it.to } else null,
+                modifier = if (boardSize != null) Modifier.size(boardSize) else Modifier.weight(1f)
+            )
+        }
+    }
 
-                // Stepper
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { viewPly = 0 }, enabled = safePly > 0) {
-                            Icon(Icons.Rounded.FirstPage, stringResource(R.string.cd_step_first))
-                        }
-                        IconButton(onClick = { viewPly = (safePly - 1).coerceAtLeast(0) }, enabled = safePly > 0) {
-                            Icon(Icons.AutoMirrored.Rounded.NavigateBefore, stringResource(R.string.cd_step_prev))
-                        }
-                        Text(
-                            text = "$safePly / ${moves.size}",
-                            style = EvalTextStyle,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        IconButton(onClick = { viewPly = (safePly + 1).coerceAtMost(moves.size) }, enabled = safePly < moves.size) {
-                            Icon(Icons.AutoMirrored.Rounded.NavigateNext, stringResource(R.string.cd_step_next))
-                        }
-                        IconButton(onClick = { viewPly = moves.size }, enabled = safePly < moves.size) {
-                            Icon(Icons.AutoMirrored.Rounded.LastPage, stringResource(R.string.cd_step_last))
-                        }
-                        IconButton(onClick = { flipped = !flipped }) {
-                            Icon(Icons.Rounded.SwapVert, stringResource(R.string.cd_flip_board))
-                        }
-                    }
+    @Composable
+    fun StepperBar() {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { viewPly = 0 }, enabled = safePly > 0) {
+                    Icon(Icons.Rounded.FirstPage, stringResource(R.string.cd_step_first))
                 }
+                IconButton(onClick = { viewPly = (safePly - 1).coerceAtLeast(0) }, enabled = safePly > 0) {
+                    Icon(Icons.AutoMirrored.Rounded.NavigateBefore, stringResource(R.string.cd_step_prev))
+                }
+                Text(
+                    text = "$safePly / ${moves.size}",
+                    style = EvalTextStyle,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                IconButton(onClick = { viewPly = (safePly + 1).coerceAtMost(moves.size) }, enabled = safePly < moves.size) {
+                    Icon(Icons.AutoMirrored.Rounded.NavigateNext, stringResource(R.string.cd_step_next))
+                }
+                IconButton(onClick = { viewPly = moves.size }, enabled = safePly < moves.size) {
+                    Icon(Icons.AutoMirrored.Rounded.LastPage, stringResource(R.string.cd_step_last))
+                }
+                IconButton(onClick = { flipped = !flipped }) {
+                    Icon(Icons.Rounded.SwapVert, stringResource(R.string.cd_flip_board))
+                }
+            }
+        }
+    }
+
+    @Composable
+    fun AnalysisDetails(graphHeight: Dp) {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
                 // Run Review CTA / Progress
                 if (analyzing) {
@@ -431,7 +431,8 @@ fun AnalysisScreen(
                 EvaluationGraph(
                     evalsCp = if (whiteAcc != null || game.analyzed) evalsCp else emptyList(),
                     activePly = safePly,
-                    onSelectPly = { viewPly = it }
+                    onSelectPly = { viewPly = it },
+                    modifier = Modifier.height(graphHeight)
                 )
 
                 // Move-by-move annotated table
@@ -544,6 +545,77 @@ fun AnalysisScreen(
                 }
 
                 Spacer(Modifier.height(16.dp))
+            }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isSideBySide = maxWidth >= 720.dp || (maxWidth > maxHeight && maxWidth >= 480.dp)
+        val compactHeight = maxHeight < 500.dp
+
+        if (isSideBySide) {
+            val outerPadH = if (compactHeight) 6.dp else 10.dp
+            val outerPadV = if (compactHeight) 2.dp else 6.dp
+            val paneGap = if (compactHeight) 10.dp else 14.dp
+            val evalBarSpace = 23.dp
+            val minSidePane = if (compactHeight) {
+                minOf(288.dp, maxWidth * 0.45f)
+            } else {
+                minOf(320.dp, maxWidth * 0.38f)
+            }
+            val maxBoardByHeight = (maxHeight - outerPadV * 2).coerceAtLeast(180.dp)
+            val maxBoardByWidth = (maxWidth - outerPadH * 2 - paneGap - minSidePane - evalBarSpace).coerceAtLeast(180.dp)
+            val boardSize = minOf(maxBoardByHeight, maxBoardByWidth, 760.dp)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = outerPadH, vertical = outerPadV),
+                horizontalArrangement = Arrangement.spacedBy(paneGap, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.width(boardSize + evalBarSpace)) {
+                    BoardWithEval(boardSize = boardSize)
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(if (compactHeight) 6.dp else 10.dp)
+                ) {
+                    HeaderBar(compact = compactHeight)
+                    StepperBar()
+                    AnalysisDetails(graphHeight = if (compactHeight) 100.dp else 132.dp)
+                }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                HeaderBar(compact = false)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = 680.dp)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(modifier = Modifier.padding(horizontal = 2.dp)) {
+                            BoardWithEval()
+                        }
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            StepperBar()
+                            AnalysisDetails(graphHeight = 132.dp)
+                        }
+                    }
+                }
             }
         }
     }

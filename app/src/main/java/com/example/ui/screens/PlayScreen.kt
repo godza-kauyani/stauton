@@ -47,6 +47,8 @@ import androidx.compose.material.icons.automirrored.rounded.LastPage
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SwapVert
@@ -56,8 +58,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilledTonalIconToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,16 +67,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +86,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -104,6 +106,7 @@ import com.example.ui.components.ChessBoardView
 import com.example.ui.components.ChessPieceIcon
 import com.example.ui.components.EvaluationBar
 import com.example.ui.components.PromotionPickerDialog
+import com.example.ui.theme.BoardLightClassic
 import com.example.ui.theme.BoardThemes
 import com.example.ui.theme.ClockTextStyle
 import com.example.ui.theme.EngineArrowColor
@@ -129,12 +132,14 @@ fun PlayScreen(
     val profile by sessionVm.profile.collectAsStateWithLifecycle()
     val state by playVm.state.collectAsStateWithLifecycle()
     val activeEngine by sessionVm.selectedEngine.collectAsStateWithLifecycle()
+    val engines by sessionVm.engines.collectAsStateWithLifecycle()
     val engineOpts by sessionVm.engineOptions.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    var showNewGameDialog by remember { mutableStateOf(false) }
-    var showExportDialog by remember { mutableStateOf(false) }
-    var showFenDialog by remember { mutableStateOf(false) }
+    var showNewGameDialog by rememberSaveable { mutableStateOf(false) }
+    var newGameInitialMode by rememberSaveable { mutableStateOf(PlayMode.VS_ENGINE) }
+    var showExportDialog by rememberSaveable { mutableStateOf(false) }
+    var showFenDialog by rememberSaveable { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
 
     val savePgnLauncher = rememberLauncherForActivityResult(
@@ -148,6 +153,12 @@ fun PlayScreen(
 
     LaunchedEffect(profile.displayName) {
         playVm.syncPlayerName(profile.displayName)
+    }
+
+    LaunchedEffect(showNewGameDialog) {
+        if (showNewGameDialog) {
+            sessionVm.rescanEngines(silent = true)
+        }
     }
 
     val boardTheme = remember(profile.boardThemeId, profile.customLightHex, profile.customDarkHex, profile.customHighlightHex) {
@@ -176,200 +187,190 @@ fun PlayScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Top Header Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onOpenSettings() }
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Memory,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = if (state.mode == PlayMode.VS_ENGINE) "${activeEngine.name} · Lv ${engineOpts.skillLevel}" else state.mode.label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            IconButton(
-                onClick = { showNewGameDialog = true },
-                modifier = Modifier.testTag("new_game_button")
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.cd_new_game))
-            }
-            IconButton(
-                onClick = { saveCurrentGame(false) },
-                modifier = Modifier.testTag("save_game_button")
-            ) {
-                Icon(Icons.Rounded.BookmarkAdd, contentDescription = stringResource(R.string.cd_save_game))
-            }
-            IconButton(
-                onClick = { showExportDialog = true },
-                modifier = Modifier.testTag("export_pgn_button")
-            ) {
-                Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.cd_export_pgn))
-            }
-            Box {
-                IconButton(
-                    onClick = { showMoreMenu = true },
-                    modifier = Modifier.testTag("play_more_button")
-                ) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.cd_more_options))
-                }
-                DropdownMenu(expanded = showMoreMenu, onDismissRequest = { showMoreMenu = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Load FEN position") },
-                        leadingIcon = { Icon(Icons.Rounded.Tune, null) },
-                        onClick = { showMoreMenu = false; showFenDialog = true }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Save & Run Engine Review") },
-                        leadingIcon = { Icon(Icons.Rounded.Analytics, null) },
-                        onClick = { showMoreMenu = false; saveCurrentGame(true) }
-                    )
-                    if (state.mode != PlayMode.ANALYSIS && !state.isGameOver) {
-                        HorizontalDivider()
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_offer_draw)) },
-                            leadingIcon = { Icon(Icons.Rounded.Handshake, null) },
-                            onClick = { showMoreMenu = false; playVm.claimDraw() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.action_resign)) },
-                            leadingIcon = { Icon(Icons.Rounded.Flag, null) },
-                            onClick = { showMoreMenu = false; playVm.resign() }
-                        )
-                    }
-                    HorizontalDivider()
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.settings_title)) },
-                        leadingIcon = { Icon(Icons.Rounded.Settings, null) },
-                        onClick = { showMoreMenu = false; onOpenSettings() }
-                    )
-                }
-            }
+    val engineSubtitle = when (state.mode) {
+        PlayMode.VS_ENGINE -> "${activeEngine.name} · Lv ${engineOpts.skillLevel}"
+        PlayMode.ENGINE_VS_ENGINE -> when {
+            state.isGameOver -> "Engine vs Engine · Finished"
+            state.engineMatchPaused -> "Engine vs Engine · Paused"
+            else -> "Engine vs Engine · ${formatEngineMoveTime(state.engineMoveTimeMs)}"
         }
+        else -> state.mode.label
+    }
 
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val isWide = maxWidth >= 720.dp
-            if (isWide) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1.15f)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        BoardAssembly(
-                            state = state,
-                            profile = profile,
-                            boardTheme = boardTheme,
-                            pieceSet = pieceSet,
-                            arrows = arrows,
-                            playVm = playVm,
-                            modifier = Modifier.widthIn(max = 540.dp)
-                        )
-                    }
-                    Column(
-                        modifier = Modifier
-                            .weight(0.85f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        SideControlsPanel(
-                            state = state,
-                            profile = profile,
-                            playVm = playVm,
-                            onNewGame = { showNewGameDialog = true },
-                            onSaveAndAnalyze = { saveCurrentGame(true) }
-                        )
-                    }
-                }
+    @Composable
+    fun HeaderBar(compact: Boolean, modifier: Modifier = Modifier) {
+        PlayTopHeader(
+            subtitle = engineSubtitle,
+            compact = compact,
+            isEngineMatch = state.mode == PlayMode.ENGINE_VS_ENGINE,
+            canOfferOrResign = state.mode != PlayMode.ANALYSIS && !state.isGameOver,
+            showMoreMenu = showMoreMenu,
+            onToggleMoreMenu = { showMoreMenu = it },
+            onOpenSettings = onOpenSettings,
+            onNewGame = {
+                newGameInitialMode = state.mode
+                showNewGameDialog = true
+            },
+            onStartEngineMatch = {
+                newGameInitialMode = PlayMode.ENGINE_VS_ENGINE
+                showNewGameDialog = true
+            },
+            onSaveGame = { saveCurrentGame(false) },
+            onExportPgn = { showExportDialog = true },
+            onLoadFen = { showFenDialog = true },
+            onSaveAndAnalyze = { saveCurrentGame(true) },
+            onClaimDraw = { playVm.claimDraw() },
+            onResign = { playVm.resign() },
+            modifier = modifier
+        )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isSideBySide = maxWidth >= 720.dp || (maxWidth > maxHeight && maxWidth >= 480.dp)
+        val compactHeight = maxHeight < 500.dp
+
+        if (isSideBySide) {
+            val outerPadH = if (compactHeight) 6.dp else 10.dp
+            val outerPadV = if (compactHeight) 2.dp else 6.dp
+            val paneGap = if (compactHeight) 10.dp else 14.dp
+            val evalBarSpace = if (profile.showEvalBar) 22.dp else 0.dp
+            val minSidePane = if (compactHeight) {
+                minOf(228.dp, maxWidth * 0.42f)
             } else {
+                minOf(300.dp, maxWidth * 0.36f)
+            }
+            val maxBoardByHeight = (maxHeight - outerPadV * 2).coerceAtLeast(160.dp)
+            val maxBoardByWidth = (maxWidth - outerPadH * 2 - paneGap - minSidePane - evalBarSpace).coerceAtLeast(160.dp)
+            val boardSize = minOf(maxBoardByHeight, maxBoardByWidth, 760.dp)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = outerPadH, vertical = outerPadV),
+                horizontalArrangement = Arrangement.spacedBy(paneGap, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BoardAssembly(
+                    state = state,
+                    profile = profile,
+                    boardTheme = boardTheme,
+                    pieceSet = pieceSet,
+                    arrows = arrows,
+                    playVm = playVm,
+                    boardSize = boardSize,
+                    compact = compactHeight,
+                    showPlayerStrips = false
+                )
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(bottom = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(if (compactHeight) 5.dp else 10.dp)
                 ) {
-                    // Horizontal live move tape
-                    MoveTape(
-                        state = state,
-                        figurine = profile.figurineNotation,
-                        onSelectPly = { playVm.stepTo(it) }
-                    )
-
-                    // Optional live engine evaluation strip
-                    AnimatedVisibility(visible = state.analysisEnabled || state.detectedOpening != null) {
-                        EngineAndOpeningStrip(
-                            state = state,
-                            figurine = profile.figurineNotation,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                        )
-                    }
-
-                    Spacer(Modifier.height(4.dp))
-
-                    BoardAssembly(
+                    HeaderBar(compact = compactHeight)
+                    SideControlsPanel(
                         state = state,
                         profile = profile,
-                        boardTheme = boardTheme,
                         pieceSet = pieceSet,
-                        arrows = arrows,
                         playVm = playVm,
+                        compact = compactHeight,
+                        showPlayerStrips = true,
+                        onNewGame = {
+                            newGameInitialMode = state.mode
+                            showNewGameDialog = true
+                        },
+                        onSaveAndAnalyze = { saveCurrentGame(true) }
+                    )
+                }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                HeaderBar(
+                    compact = false,
+                    modifier = Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 4.dp)
+                )
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    val viewportHeight = maxHeight
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp)
-                            .widthIn(max = 580.dp)
-                    )
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = viewportHeight)
+                                .padding(bottom = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                MoveTape(
+                                    state = state,
+                                    figurine = profile.figurineNotation,
+                                    onSelectPly = { playVm.stepTo(it) },
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                                )
 
-                    Spacer(Modifier.height(8.dp))
+                                AnimatedVisibility(visible = state.analysisEnabled || state.detectedOpening != null) {
+                                    EngineAndOpeningStrip(
+                                        state = state,
+                                        figurine = profile.figurineNotation,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
 
-                    AnimatedVisibility(visible = state.isGameOver) {
-                        GameOverCard(
-                            state = state,
-                            onSaveAndAnalyze = { saveCurrentGame(true) },
-                            onNewGame = { showNewGameDialog = true },
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                        )
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                BoardAssembly(
+                                    state = state,
+                                    profile = profile,
+                                    boardTheme = boardTheme,
+                                    pieceSet = pieceSet,
+                                    arrows = arrows,
+                                    playVm = playVm,
+                                    modifier = Modifier
+                                        .widthIn(max = 680.dp)
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 2.dp)
+                                )
+
+                                Spacer(Modifier.height(10.dp))
+
+                                AnimatedVisibility(visible = state.isGameOver) {
+                                    GameOverCard(
+                                        state = state,
+                                        onSaveAndAnalyze = { saveCurrentGame(true) },
+                                        onNewGame = {
+                                            newGameInitialMode = state.mode
+                                            showNewGameDialog = true
+                                        },
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                }
+
+                                TransportActionBar(
+                                    state = state,
+                                    playVm = playVm,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
                     }
-
-                    TransportActionBar(
-                        state = state,
-                        playVm = playVm,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                    )
                 }
             }
         }
@@ -386,15 +387,24 @@ fun PlayScreen(
 
     if (showNewGameDialog) {
         NewGameDialog(
-            currentMode = state.mode,
+            initialMode = newGameInitialMode,
             currentTime = state.timeControl,
             currentSkill = engineOpts.skillLevel,
-            engineName = activeEngine.name,
+            activeEngine = activeEngine,
+            engines = engines,
+            currentWhiteEngineId = state.whiteEngineId,
+            currentBlackEngineId = state.blackEngineId,
+            currentWhiteSkill = state.whiteEngineSkill,
+            currentBlackSkill = state.blackEngineSkill,
+            currentMoveTimeMs = state.engineMoveTimeMs,
+            canStartFromCurrentPosition = !state.status.isOver &&
+                (state.moves.isNotEmpty() || state.startFen != ChessPosition.START_FEN),
+            pieceSet = pieceSet,
             onOpenEngines = {
                 showNewGameDialog = false
                 onOpenSettings()
             },
-            onStart = { mode, sideChoice, time, skill, event ->
+            onStartStandard = { mode, sideChoice, time, skill, event ->
                 sessionVm.updateEngineOptions(engineOpts.copy(skillLevel = skill))
                 val resolvedSide = when (sideChoice) {
                     0 -> PieceColor.WHITE
@@ -407,6 +417,19 @@ fun PlayScreen(
                     timeControl = time,
                     playerName = profile.displayName,
                     eventName = event.ifBlank { "Staunton Match" }
+                )
+                showNewGameDialog = false
+            },
+            onStartEngineMatch = { cfg ->
+                playVm.startEngineMatch(
+                    whiteEngine = cfg.whiteEngine,
+                    blackEngine = cfg.blackEngine,
+                    whiteSkill = cfg.whiteSkill,
+                    blackSkill = cfg.blackSkill,
+                    moveTimeMs = cfg.moveTimeMs,
+                    timeControl = cfg.timeControl,
+                    eventName = cfg.eventName,
+                    fromCurrentPosition = cfg.fromCurrentPosition
                 )
                 showNewGameDialog = false
             },
@@ -456,6 +479,175 @@ fun PlayScreen(
 }
 
 @Composable
+private fun PlayTopHeader(
+    subtitle: String,
+    compact: Boolean,
+    isEngineMatch: Boolean,
+    canOfferOrResign: Boolean,
+    showMoreMenu: Boolean,
+    onToggleMoreMenu: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit,
+    onNewGame: () -> Unit,
+    onStartEngineMatch: () -> Unit,
+    onSaveGame: () -> Unit,
+    onExportPgn: () -> Unit,
+    onLoadFen: () -> Unit,
+    onSaveAndAnalyze: () -> Unit,
+    onClaimDraw: () -> Unit,
+    onResign: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { onOpenSettings() },
+            verticalArrangement = Arrangement.Center
+        ) {
+            if (!compact) {
+                Text(
+                    text = stringResource(R.string.app_name),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Rounded.Memory,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(if (compact) 14.dp else 13.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = subtitle,
+                    style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
+                    fontWeight = if (compact) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (compact) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        IconButton(
+            onClick = onNewGame,
+            modifier = Modifier.testTag("new_game_button")
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.cd_new_game))
+        }
+        IconButton(
+            onClick = onSaveGame,
+            modifier = Modifier.testTag("save_game_button")
+        ) {
+            Icon(Icons.Rounded.BookmarkAdd, contentDescription = stringResource(R.string.cd_save_game))
+        }
+        IconButton(
+            onClick = onExportPgn,
+            modifier = Modifier.testTag("export_pgn_button")
+        ) {
+            Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.cd_export_pgn))
+        }
+        Box {
+            IconButton(
+                onClick = { onToggleMoreMenu(true) },
+                modifier = Modifier.testTag("play_more_button")
+            ) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.cd_more_options))
+            }
+            DropdownMenu(expanded = showMoreMenu, onDismissRequest = { onToggleMoreMenu(false) }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_engine_vs_engine)) },
+                    leadingIcon = { Icon(Icons.Rounded.Memory, null) },
+                    onClick = { onToggleMoreMenu(false); onStartEngineMatch() },
+                    modifier = Modifier.testTag("menu_engine_vs_engine")
+                )
+                DropdownMenuItem(
+                    text = { Text("Load FEN position") },
+                    leadingIcon = { Icon(Icons.Rounded.Tune, null) },
+                    onClick = { onToggleMoreMenu(false); onLoadFen() }
+                )
+                DropdownMenuItem(
+                    text = { Text("Save & Run Engine Review") },
+                    leadingIcon = { Icon(Icons.Rounded.Analytics, null) },
+                    onClick = { onToggleMoreMenu(false); onSaveAndAnalyze() }
+                )
+                if (canOfferOrResign) {
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (isEngineMatch) R.string.action_adjudicate_draw else R.string.action_offer_draw
+                                )
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.Handshake, null) },
+                        onClick = { onToggleMoreMenu(false); onClaimDraw() }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (isEngineMatch) R.string.action_adjudicate_resign else R.string.action_resign
+                                )
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.Flag, null) },
+                        onClick = { onToggleMoreMenu(false); onResign() }
+                    )
+                }
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.settings_title)) },
+                    leadingIcon = { Icon(Icons.Rounded.Settings, null) },
+                    onClick = { onToggleMoreMenu(false); onOpenSettings() }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoardPlayerStrip(
+    state: PlayUiState,
+    isTop: Boolean,
+    pieceSet: PieceSetStyle,
+    compact: Boolean
+) {
+    val (whiteCaptured, blackCaptured, diff) = remember(state.position) { state.position.materialSummary() }
+    val stripIsWhite = if (isTop) state.flipped else !state.flipped
+    val name = if (stripIsWhite) state.whiteName else state.blackName
+    val isTurn = (state.position.sideToMove == PieceColor.WHITE) == stripIsWhite && !state.isGameOver
+    val thinking = state.engineThinking && isTurn
+    val maxCapturedIcons = if (compact) 5 else 10
+    val captured = (if (stripIsWhite) whiteCaptured else blackCaptured).take(maxCapturedIcons)
+
+    PlayerStrip(
+        name = name,
+        isWhite = stripIsWhite,
+        isTurn = isTurn,
+        thinking = thinking,
+        captured = captured,
+        capturedColor = if (stripIsWhite) PieceColor.BLACK else PieceColor.WHITE,
+        materialAdv = if (stripIsWhite) diff.coerceAtLeast(0) else (-diff).coerceAtLeast(0),
+        clockMs = if (state.timeControl != TimeControl.UNLIMITED && state.mode != PlayMode.ANALYSIS) {
+            if (stripIsWhite) state.whiteClockMs else state.blackClockMs
+        } else null,
+        pieceSet = pieceSet,
+        compact = compact
+    )
+}
+
+@Composable
 private fun BoardAssembly(
     state: PlayUiState,
     profile: UserProfile,
@@ -463,37 +655,29 @@ private fun BoardAssembly(
     pieceSet: PieceSetStyle,
     arrows: List<BoardArrow>,
     playVm: PlayViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    boardSize: Dp? = null,
+    compact: Boolean = false,
+    showPlayerStrips: Boolean = true
 ) {
-    val (whiteCaptured, blackCaptured, diff) = remember(state.position) { state.position.materialSummary() }
-    val topIsWhite = state.flipped
-    val topName = if (topIsWhite) state.whiteName else state.blackName
-    val bottomName = if (topIsWhite) state.blackName else state.whiteName
-    val topTurn = (state.position.sideToMove == PieceColor.WHITE) == topIsWhite && !state.isGameOver
-    val bottomTurn = !topTurn && !state.isGameOver
-    val topThinking = state.engineThinking && topTurn
-    val bottomThinking = state.engineThinking && bottomTurn
+    val evalBarSpace = if (profile.showEvalBar) 22.dp else 0.dp
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        PlayerStrip(
-            name = topName,
-            isWhite = topIsWhite,
-            isTurn = topTurn,
-            thinking = topThinking,
-            captured = if (topIsWhite) whiteCaptured else blackCaptured,
-            capturedColor = if (topIsWhite) PieceColor.BLACK else PieceColor.WHITE,
-            materialAdv = if (topIsWhite) diff.coerceAtLeast(0) else (-diff).coerceAtLeast(0),
-            clockMs = if (state.timeControl != TimeControl.UNLIMITED && state.mode != PlayMode.ANALYSIS) {
-                if (topIsWhite) state.whiteClockMs else state.blackClockMs
-            } else null,
-            pieceSet = pieceSet
-        )
+    val containerModifier = if (boardSize != null) {
+        modifier.width(boardSize + evalBarSpace)
+    } else {
+        modifier
+    }
+
+    Column(modifier = containerModifier, verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)) {
+        if (showPlayerStrips) {
+            BoardPlayerStrip(state = state, isTop = true, pieceSet = pieceSet, compact = compact)
+        }
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .then(if (boardSize != null) Modifier.height(boardSize) else Modifier.height(IntrinsicSize.Min)),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (profile.showEvalBar) {
@@ -508,7 +692,7 @@ private fun BoardAssembly(
                 boardTheme = boardTheme,
                 pieceSet = pieceSet,
                 flipped = state.flipped,
-                interactive = !state.engineThinking,
+                interactive = !state.engineThinking && state.mode != PlayMode.ENGINE_VS_ENGINE,
                 showCoordinates = profile.showCoordinates,
                 showLegalMoves = profile.showLegalMoves,
                 lastMove = state.lastMove,
@@ -518,23 +702,13 @@ private fun BoardAssembly(
                 onSquareTap = { playVm.onSquareTap(it) },
                 onDragStartSquare = { playVm.onDragStartSquare(it) },
                 onDragMove = { from, to -> playVm.onDragMove(from, to) },
-                modifier = Modifier.weight(1f)
+                modifier = if (boardSize != null) Modifier.size(boardSize) else Modifier.weight(1f)
             )
         }
 
-        PlayerStrip(
-            name = bottomName,
-            isWhite = !topIsWhite,
-            isTurn = bottomTurn,
-            thinking = bottomThinking,
-            captured = if (!topIsWhite) whiteCaptured else blackCaptured,
-            capturedColor = if (!topIsWhite) PieceColor.BLACK else PieceColor.WHITE,
-            materialAdv = if (!topIsWhite) diff.coerceAtLeast(0) else (-diff).coerceAtLeast(0),
-            clockMs = if (state.timeControl != TimeControl.UNLIMITED && state.mode != PlayMode.ANALYSIS) {
-                if (!topIsWhite) state.whiteClockMs else state.blackClockMs
-            } else null,
-            pieceSet = pieceSet
-        )
+        if (showPlayerStrips) {
+            BoardPlayerStrip(state = state, isTop = false, pieceSet = pieceSet, compact = compact)
+        }
     }
 }
 
@@ -542,32 +716,56 @@ private fun BoardAssembly(
 private fun SideControlsPanel(
     state: PlayUiState,
     profile: UserProfile,
+    pieceSet: PieceSetStyle,
     playVm: PlayViewModel,
+    compact: Boolean,
+    showPlayerStrips: Boolean,
     onNewGame: () -> Unit,
     onSaveAndAnalyze: () -> Unit
 ) {
-    EngineAndOpeningStrip(state = state, figurine = profile.figurineNotation)
-    if (state.isGameOver) {
-        GameOverCard(state = state, onSaveAndAnalyze = onSaveAndAnalyze, onNewGame = onNewGame)
+    if (showPlayerStrips) {
+        BoardPlayerStrip(state = state, isTop = true, pieceSet = pieceSet, compact = compact)
     }
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                text = "Move History (${state.moves.size} plies)",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(Modifier.height(8.dp))
-            MoveTape(state = state, figurine = profile.figurineNotation, onSelectPly = { playVm.stepTo(it) })
+    if (state.analysisEnabled || state.detectedOpening != null) {
+        EngineAndOpeningStrip(state = state, figurine = profile.figurineNotation)
+    }
+    if (state.isGameOver) {
+        GameOverCard(
+            state = state,
+            onSaveAndAnalyze = onSaveAndAnalyze,
+            onNewGame = onNewGame,
+            compact = compact
+        )
+    }
+    if (compact) {
+        MoveTape(
+            state = state,
+            figurine = profile.figurineNotation,
+            onSelectPly = { playVm.stepTo(it) }
+        )
+    } else {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text(
+                    text = "Move History (${state.moves.size} plies)",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                MoveTape(state = state, figurine = profile.figurineNotation, onSelectPly = { playVm.stepTo(it) })
+            }
         }
     }
     TransportActionBar(state = state, playVm = playVm)
+    if (showPlayerStrips) {
+        BoardPlayerStrip(state = state, isTop = false, pieceSet = pieceSet, compact = compact)
+    }
 }
 
 @Composable
@@ -580,43 +778,44 @@ private fun PlayerStrip(
     capturedColor: PieceColor,
     materialAdv: Int,
     clockMs: Long?,
-    pieceSet: PieceSetStyle
+    pieceSet: PieceSetStyle,
+    compact: Boolean = false
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = if (compact) 2.dp else 8.dp, vertical = if (compact) 0.dp else 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(5.dp))
-                .background(if (isWhite) Color(0xFFEEEED5) else Color(0xFF454242))
+                .size(if (compact) 24.dp else 28.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(if (isWhite) BoardLightClassic else MaterialTheme.colorScheme.surfaceContainerHighest)
                 .border(
                     width = if (isTurn) 1.5.dp else 1.dp,
                     color = if (isTurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                    shape = RoundedCornerShape(5.dp)
+                    shape = RoundedCornerShape(4.dp)
                 )
         ) {
             ChessPieceIcon(
                 piece = Piece(if (isWhite) PieceColor.WHITE else PieceColor.BLACK, PieceType.KING),
                 style = pieceSet,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(if (compact) 19.dp else 22.dp)
             )
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(if (compact) 6.dp else 8.dp))
         Text(
             text = name,
-            style = MaterialTheme.typography.titleSmall,
+            style = if (compact) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleSmall,
             fontWeight = if (isTurn) FontWeight.Bold else FontWeight.Medium,
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 150.dp)
+            modifier = Modifier.widthIn(max = if (compact) 110.dp else 150.dp)
         )
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(if (compact) 6.dp else 8.dp))
         CapturedPiecesStrip(
             capturedTypes = captured,
             capturedColor = capturedColor,
@@ -630,18 +829,21 @@ private fun PlayerStrip(
                 strokeWidth = 2.dp,
                 color = MaterialTheme.colorScheme.primary
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(if (compact) 6.dp else 8.dp))
         }
         if (clockMs != null) {
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(6.dp),
                 color = if (isTurn) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
                 Text(
                     text = formatClock(clockMs),
                     style = ClockTextStyle,
                     color = if (isTurn) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(
+                        horizontal = if (compact) 7.dp else 10.dp,
+                        vertical = if (compact) 2.dp else 4.dp
+                    )
                 )
             }
         }
@@ -652,7 +854,8 @@ private fun PlayerStrip(
 private fun MoveTape(
     state: PlayUiState,
     figurine: Boolean,
-    onSelectPly: (Int) -> Unit
+    onSelectPly: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
     LaunchedEffect(state.viewPly, state.moves.size) {
@@ -662,12 +865,11 @@ private fun MoveTape(
     }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 2.dp)
-            .height(40.dp)
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+            .height(44.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
     ) {
         if (state.moves.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
@@ -786,11 +988,11 @@ private fun TransportActionBar(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(10.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
     ) {
         Column(modifier = Modifier.padding(vertical = 2.dp)) {
             Row(
@@ -824,12 +1026,27 @@ private fun TransportActionBar(
                 ) {
                     Icon(Icons.Rounded.Analytics, contentDescription = stringResource(R.string.cd_toggle_engine))
                 }
-                IconButton(
-                    onClick = { playVm.requestHint() },
-                    enabled = !state.status.isOver && !state.engineThinking,
-                    modifier = Modifier.testTag("play_hint_button")
-                ) {
-                    Icon(Icons.Rounded.Lightbulb, contentDescription = stringResource(R.string.cd_hint))
+                if (state.mode == PlayMode.ENGINE_VS_ENGINE) {
+                    FilledTonalIconButton(
+                        onClick = { playVm.toggleEngineMatchPaused() },
+                        enabled = !state.isGameOver,
+                        modifier = Modifier.testTag("engine_match_pause_button")
+                    ) {
+                        Icon(
+                            imageVector = if (state.engineMatchPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                            contentDescription = stringResource(
+                                if (state.engineMatchPaused) R.string.cd_resume_engine_match else R.string.cd_pause_engine_match
+                            )
+                        )
+                    }
+                } else {
+                    IconButton(
+                        onClick = { playVm.requestHint() },
+                        enabled = !state.status.isOver && !state.engineThinking,
+                        modifier = Modifier.testTag("play_hint_button")
+                    ) {
+                        Icon(Icons.Rounded.Lightbulb, contentDescription = stringResource(R.string.cd_hint))
+                    }
                 }
                 IconButton(
                     onClick = { playVm.undoMove() },
@@ -854,144 +1071,78 @@ private fun GameOverCard(
     state: PlayUiState,
     onSaveAndAnalyze: () -> Unit,
     onNewGame: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
         modifier = modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+        if (compact) {
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Text(
                     text = "${state.result} · ${state.termination.ifBlank { "Game Over" }}",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = "${state.moves.size} half-moves played",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    TextButton(
+                        onClick = onSaveAndAnalyze,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            stringResource(R.string.action_analyze),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1
+                        )
+                    }
+                    Button(
+                        onClick = onNewGame,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Rematch", maxLines = 1)
+                    }
+                }
             }
-            TextButton(onClick = onSaveAndAnalyze) {
-                Text(stringResource(R.string.action_analyze), color = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Button(onClick = onNewGame) {
-                Text("Rematch")
+        } else {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${state.result} · ${state.termination.ifBlank { "Game Over" }}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    Text(
+                        text = "${state.moves.size} half-moves played",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                    )
+                }
+                TextButton(onClick = onSaveAndAnalyze) {
+                    Text(stringResource(R.string.action_analyze), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+                Button(onClick = onNewGame) {
+                    Text("Rematch")
+                }
             }
         }
     }
 }
 
-@Composable
-private fun NewGameDialog(
-    currentMode: PlayMode,
-    currentTime: TimeControl,
-    currentSkill: Int,
-    engineName: String,
-    onOpenEngines: () -> Unit,
-    onStart: (PlayMode, Int, TimeControl, Int, String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var mode by remember { mutableStateOf(currentMode) }
-    var sideChoice by remember { mutableIntStateOf(0) } // 0 White, 1 Random, 2 Black
-    var time by remember { mutableStateOf(currentTime) }
-    var skill by remember { mutableIntStateOf(currentSkill) }
-    var event by remember { mutableStateOf("Staunton Match") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.action_new_game), style = MaterialTheme.typography.headlineMedium) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("Mode", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    PlayMode.entries.forEach { m ->
-                        FilterChip(
-                            selected = mode == m,
-                            onClick = { mode = m },
-                            label = { Text(m.label) }
-                        )
-                    }
-                }
-
-                if (mode == PlayMode.VS_ENGINE) {
-                    Text("Play as", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("White", "Random", "Black").forEachIndexed { idx, label ->
-                            FilterChip(
-                                selected = sideChoice == idx,
-                                onClick = { sideChoice = idx },
-                                label = { Text(label) }
-                            )
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Engine", style = MaterialTheme.typography.labelLarge)
-                            Text(engineName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        TextButton(onClick = onOpenEngines) { Text("Change") }
-                    }
-
-                    val approxElo = 700 + skill * 70
-                    Text("Strength: Level $skill (~$approxElo Elo)", style = MaterialTheme.typography.labelLarge)
-                    Slider(
-                        value = skill.toFloat(),
-                        onValueChange = { skill = it.toInt().coerceIn(1, 20) },
-                        valueRange = 1f..20f,
-                        steps = 18
-                    )
-                }
-
-                if (mode != PlayMode.ANALYSIS) {
-                    Text("Time Control", style = MaterialTheme.typography.labelLarge)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                        TimeControl.entries.forEach { tc ->
-                            FilterChip(
-                                selected = time == tc,
-                                onClick = { time = tc },
-                                label = { Text(tc.label) }
-                            )
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = event,
-                    onValueChange = { event = it.take(100) },
-                    label = { Text("Event label") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onStart(mode, sideChoice, time, skill, event) },
-                modifier = Modifier.testTag("start_game_confirm_button")
-            ) {
-                Text(stringResource(R.string.action_start_game))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        }
-    )
-}
 
 @Composable
 fun PgnExportDialog(
@@ -1007,7 +1158,10 @@ fun PgnExportDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.action_export_pgn), style = MaterialTheme.typography.headlineMedium) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1069,7 +1223,10 @@ private fun LoadFenDialog(
         onDismissRequest = onDismiss,
         title = { Text("Load FEN Position", style = MaterialTheme.typography.headlineSmall) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = fenText,
                     onValueChange = { fenText = it },

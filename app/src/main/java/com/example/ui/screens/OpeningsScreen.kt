@@ -5,10 +5,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +55,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +64,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -89,23 +96,26 @@ fun OpeningsScreen(
     onAnalyzeFromLine: (OpeningLine, Int) -> Unit
 ) {
     val profile by sessionVm.profile.collectAsStateWithLifecycle()
-    var activeOpening by remember { mutableStateOf<OpeningLine?>(null) }
+    var activeOpeningId by rememberSaveable { mutableStateOf<String?>(null) }
+    val activeOpening = remember(activeOpeningId) {
+        activeOpeningId?.let { id -> OpeningBook.lines.firstOrNull { it.id == id } }
+    }
 
     if (activeOpening != null) {
-        BackHandler { activeOpening = null }
+        BackHandler { activeOpeningId = null }
         OpeningStudioView(
-            opening = activeOpening!!,
-            mastered = activeOpening!!.id in profile.masteredOpeningIds,
+            opening = activeOpening,
+            mastered = activeOpening.id in profile.masteredOpeningIds,
             sessionVm = sessionVm,
-            onBack = { activeOpening = null },
-            onPlayFromHere = { ply -> onPlayFromLine(activeOpening!!, ply) },
-            onAnalyzeFromHere = { ply -> onAnalyzeFromLine(activeOpening!!, ply) }
+            onBack = { activeOpeningId = null },
+            onPlayFromHere = { ply -> onPlayFromLine(activeOpening, ply) },
+            onAnalyzeFromHere = { ply -> onAnalyzeFromLine(activeOpening, ply) }
         )
         return
     }
 
-    var query by remember { mutableStateOf("") }
-    var selectedFamily by remember { mutableStateOf("All") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var selectedFamily by rememberSaveable { mutableStateOf("All") }
 
     val filtered = remember(query, selectedFamily) {
         OpeningBook.lines.filter { line ->
@@ -119,67 +129,126 @@ fun OpeningsScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.openings_title),
-                    style = MaterialTheme.typography.headlineLarge
-                )
-                Text(
-                    text = "${OpeningBook.lines.size} curated ECO lines · ${profile.masteredOpeningIds.size} mastered",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useGrid = maxWidth >= 600.dp
+        val compactHeight = maxHeight < 500.dp
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (useGrid && compactHeight) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(modifier = Modifier.weight(0.9f)) {
+                        Text(
+                            text = stringResource(R.string.openings_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "${OpeningBook.lines.size} ECO lines · ${profile.masteredOpeningIds.size} mastered",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text(stringResource(R.string.openings_search_hint), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .testTag("openings_search_field")
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.openings_title),
+                            style = MaterialTheme.typography.headlineLarge
+                        )
+                        Text(
+                            text = "${OpeningBook.lines.size} curated ECO lines · ${profile.masteredOpeningIds.size} mastered",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(stringResource(R.string.openings_search_hint)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .testTag("openings_search_field")
                 )
             }
-        }
 
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text(stringResource(R.string.openings_search_hint)) },
-            leadingIcon = { Icon(Icons.Rounded.Search, null) },
-            singleLine = true,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .testTag("openings_search_field")
-        )
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OpeningBook.families.forEach { fam ->
-                FilterChip(
-                    selected = selectedFamily == fam,
-                    onClick = { selectedFamily = fam },
-                    label = { Text(fam) }
-                )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = if (compactHeight) 4.dp else 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OpeningBook.families.forEach { fam ->
+                    FilterChip(
+                        selected = selectedFamily == fam,
+                        onClick = { selectedFamily = fam },
+                        label = { Text(fam) }
+                    )
+                }
             }
-        }
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            items(filtered, key = { it.id }) { line ->
-                val isMastered = line.id in profile.masteredOpeningIds
-                OpeningCard(
-                    line = line,
-                    mastered = isMastered,
-                    onClick = { activeOpening = line }
-                )
+            if (useGrid) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 300.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    gridItems(filtered, key = { it.id }) { line ->
+                        OpeningCard(
+                            line = line,
+                            mastered = line.id in profile.masteredOpeningIds,
+                            onClick = { activeOpeningId = line.id }
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(filtered, key = { it.id }) { line ->
+                        OpeningCard(
+                            line = line,
+                            mastered = line.id in profile.masteredOpeningIds,
+                            onClick = { activeOpeningId = line.id }
+                        )
+                    }
+                }
             }
         }
     }
@@ -286,14 +355,14 @@ private fun OpeningStudioView(
     }
     val pieceSet = remember(profile.pieceSetId) { PieceSetStyle.fromId(profile.pieceSetId) }
 
-    var drillMode by remember(opening.id) { mutableStateOf(false) }
-    var ply by remember(opening.id) { mutableIntStateOf(0) }
+    var drillMode by rememberSaveable(opening.id) { mutableStateOf(false) }
+    var ply by rememberSaveable(opening.id) { mutableIntStateOf(0) }
     var selectedSq by remember(opening.id) { mutableStateOf<Int?>(null) }
     var legalTargets by remember(opening.id) { mutableStateOf<List<ChessMove>>(emptyList()) }
-    var drillMessage by remember(opening.id) { mutableStateOf<String?>(null) }
-    var drillError by remember(opening.id) { mutableStateOf(false) }
-    var drillDone by remember(opening.id) { mutableStateOf(false) }
-    var showHintArrow by remember(opening.id) { mutableStateOf(false) }
+    var drillMessage by rememberSaveable(opening.id) { mutableStateOf<String?>(null) }
+    var drillError by rememberSaveable(opening.id) { mutableStateOf(false) }
+    var drillDone by rememberSaveable(opening.id) { mutableStateOf(false) }
+    var showHintArrow by rememberSaveable(opening.id) { mutableStateOf(false) }
 
     val positionsAndMoves = remember(opening.id) {
         val list = mutableListOf(Pair<ChessPosition, ChessMove?>(ChessPosition.initial(), null))
@@ -363,17 +432,12 @@ private fun OpeningStudioView(
         OpeningBook.continuations(opening.movesSan.take(safePly), currentPos)
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    @Composable
+    fun StudioHeader(compact: Boolean) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 6.dp),
+                .padding(horizontal = if (compact) 0.dp else 4.dp, vertical = if (compact) 0.dp else 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onBack, modifier = Modifier.testTag("opening_back_button")) {
@@ -382,7 +446,7 @@ private fun OpeningStudioView(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "${opening.eco} · ${opening.name}",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -391,80 +455,86 @@ private fun OpeningStudioView(
                     text = "Repertoire for ${if (opening.side == PieceColor.WHITE) "White" else "Black"}" +
                         if (mastered) " · Mastered" else "",
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (mastered) MoveBestColor else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (mastered) MoveBestColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
+    }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 560.dp)
-                .padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = !drillMode,
-                    onClick = { drillMode = false; drillMessage = null; showHintArrow = false },
-                    label = { Text(stringResource(R.string.openings_explore)) },
-                    modifier = Modifier.weight(1f)
-                )
-                FilterChip(
-                    selected = drillMode,
-                    onClick = {
-                        drillMode = true
-                        ply = 0
-                        drillDone = false
-                        drillError = false
-                        drillMessage = "Play the ${if (opening.side == PieceColor.WHITE) "White" else "Black"} moves from memory."
-                        showHintArrow = false
-                    },
-                    label = { Text(stringResource(R.string.openings_drill)) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("opening_drill_tab")
-                )
-            }
-
-            ChessBoardView(
-                position = currentPos,
-                boardTheme = boardTheme,
-                pieceSet = pieceSet,
-                flipped = opening.side == PieceColor.BLACK,
-                interactive = drillMode && !drillDone && currentPos.sideToMove == opening.side,
-                showCoordinates = profile.showCoordinates,
-                showLegalMoves = profile.showLegalMoves,
-                lastMove = lastMove,
-                selectedSquare = selectedSq,
-                legalTargets = legalTargets,
-                arrows = arrows,
-                onSquareTap = { sq ->
-                    if (!drillMode) return@ChessBoardView
-                    if (selectedSq != null) {
-                        if (selectedSq == sq) {
-                            selectedSq = null; legalTargets = emptyList(); return@ChessBoardView
-                        }
-                        if (legalTargets.any { it.to == sq }) {
-                            submitDrillMove(selectedSq!!, sq); return@ChessBoardView
-                        }
-                    }
-                    val p = currentPos.pieceAt(sq)
-                    if (p != null && p.color == opening.side) {
-                        selectedSq = sq; legalTargets = currentPos.generateLegalMoves(sq)
-                    } else {
-                        selectedSq = null; legalTargets = emptyList()
-                    }
-                },
-                onDragStartSquare = { sq ->
-                    val p = currentPos.pieceAt(sq)
-                    if (drillMode && p != null && p.color == opening.side) {
-                        selectedSq = sq; legalTargets = currentPos.generateLegalMoves(sq)
-                    }
-                },
-                onDragMove = { from, to -> if (drillMode) submitDrillMove(from, to) },
-                modifier = Modifier.fillMaxWidth()
+    @Composable
+    fun ModeToggleRow() {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            FilterChip(
+                selected = !drillMode,
+                onClick = { drillMode = false; drillMessage = null; showHintArrow = false },
+                label = { Text(stringResource(R.string.openings_explore)) },
+                modifier = Modifier.weight(1f)
             )
+            FilterChip(
+                selected = drillMode,
+                onClick = {
+                    drillMode = true
+                    ply = 0
+                    drillDone = false
+                    drillError = false
+                    drillMessage = "Play the ${if (opening.side == PieceColor.WHITE) "White" else "Black"} moves from memory."
+                    showHintArrow = false
+                },
+                label = { Text(stringResource(R.string.openings_drill)) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("opening_drill_tab")
+            )
+        }
+    }
+
+    @Composable
+    fun StudioBoard(modifier: Modifier) {
+        ChessBoardView(
+            position = currentPos,
+            boardTheme = boardTheme,
+            pieceSet = pieceSet,
+            flipped = opening.side == PieceColor.BLACK,
+            interactive = drillMode && !drillDone && currentPos.sideToMove == opening.side,
+            showCoordinates = profile.showCoordinates,
+            showLegalMoves = profile.showLegalMoves,
+            lastMove = lastMove,
+            selectedSquare = selectedSq,
+            legalTargets = legalTargets,
+            arrows = arrows,
+            onSquareTap = { sq ->
+                if (!drillMode) return@ChessBoardView
+                if (selectedSq != null) {
+                    if (selectedSq == sq) {
+                        selectedSq = null; legalTargets = emptyList(); return@ChessBoardView
+                    }
+                    if (legalTargets.any { it.to == sq }) {
+                        submitDrillMove(selectedSq!!, sq); return@ChessBoardView
+                    }
+                }
+                val p = currentPos.pieceAt(sq)
+                if (p != null && p.color == opening.side) {
+                    selectedSq = sq; legalTargets = currentPos.generateLegalMoves(sq)
+                } else {
+                    selectedSq = null; legalTargets = emptyList()
+                }
+            },
+            onDragStartSquare = { sq ->
+                val p = currentPos.pieceAt(sq)
+                if (drillMode && p != null && p.color == opening.side) {
+                    selectedSq = sq; legalTargets = currentPos.generateLegalMoves(sq)
+                }
+            },
+            onDragMove = { from, to -> if (drillMode) submitDrillMove(from, to) },
+            modifier = modifier
+        )
+    }
+
+    @Composable
+    fun StudioControls() {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
             if (drillMode) {
                 Surface(
@@ -628,21 +698,94 @@ private fun OpeningStudioView(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
                     onClick = { onAnalyzeFromHere(safePly) },
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Rounded.Analytics, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Analyze")
+                    Spacer(Modifier.width(4.dp))
+                    Text("Analyze", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Button(
                     onClick = { onPlayFromHere(safePly) },
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier
                         .weight(1.2f)
                         .testTag("play_from_opening_button")
                 ) {
                     Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.action_play_from_here))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.action_play_from_here), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isSideBySide = maxWidth >= 720.dp || (maxWidth > maxHeight && maxWidth >= 480.dp)
+        val compactHeight = maxHeight < 500.dp
+
+        if (isSideBySide) {
+            val outerPadH = if (compactHeight) 6.dp else 10.dp
+            val outerPadV = if (compactHeight) 2.dp else 6.dp
+            val paneGap = if (compactHeight) 10.dp else 14.dp
+            val minSidePane = if (compactHeight) {
+                minOf(260.dp, maxWidth * 0.43f)
+            } else {
+                minOf(300.dp, maxWidth * 0.38f)
+            }
+            val maxBoardByHeight = (maxHeight - outerPadV * 2).coerceAtLeast(180.dp)
+            val maxBoardByWidth = (maxWidth - outerPadH * 2 - paneGap - minSidePane).coerceAtLeast(180.dp)
+            val boardSize: Dp = minOf(maxBoardByHeight, maxBoardByWidth, 760.dp)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = outerPadH, vertical = outerPadV),
+                horizontalArrangement = Arrangement.spacedBy(paneGap, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StudioBoard(modifier = Modifier.size(boardSize))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StudioHeader(compact = compactHeight)
+                    ModeToggleRow()
+                    StudioControls()
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                StudioHeader(compact = false)
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 680.dp)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+                        ModeToggleRow()
+                    }
+                    StudioBoard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp)
+                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        StudioControls()
+                    }
                 }
             }
         }

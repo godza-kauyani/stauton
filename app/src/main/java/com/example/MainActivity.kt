@@ -4,13 +4,19 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Extension
@@ -20,6 +26,7 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.GridOn
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -32,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +48,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -60,6 +69,7 @@ import androidx.navigation.navArgument
 import com.example.chess.EngineCoordinator
 import com.example.chess.PieceColor
 import com.example.data.ChessRepository
+import com.example.data.LichessPuzzleRepository
 import com.example.ui.screens.AnalysisScreen
 import com.example.ui.screens.ArchiveScreen
 import com.example.ui.screens.AuthScreen
@@ -72,6 +82,7 @@ import com.example.ui.theme.StauntonTheme
 import com.example.ui.viewmodel.AppSessionViewModel
 import com.example.ui.viewmodel.PlayMode
 import com.example.ui.viewmodel.PlayViewModel
+import com.example.ui.viewmodel.PuzzleViewModel
 import com.example.ui.viewmodel.TimeControl
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -166,6 +177,16 @@ private fun AuthenticatedStauntonApp(
         }
     )
 
+    val puzzleVm: PuzzleViewModel = viewModel(
+        key = "puzzles_$currentUserId",
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                PuzzleViewModel(LichessPuzzleRepository(app.applicationContext), currentUserId)
+            }
+        }
+    )
+
     val profile by sessionVm.profile.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val navController = rememberNavController()
@@ -189,7 +210,8 @@ private fun AuthenticatedStauntonApp(
 
     StauntonTheme(appearance = profile.appearanceEnum()) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val useRail = maxWidth >= 600.dp
+            val useRail = maxWidth >= 600.dp || (maxWidth > maxHeight && maxHeight < 500.dp)
+            val compactRail = maxHeight < 440.dp
 
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
@@ -204,22 +226,25 @@ private fun AuthenticatedStauntonApp(
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp) {
-                            TOP_TABS.forEach { tab ->
-                                val selected = currentRoute == tab.route
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { navigateToTab(tab.route) },
-                                    colors = navItemColors,
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = stringResource(tab.labelRes)
-                                        )
-                                    },
-                                    label = { Text(stringResource(tab.labelRes)) },
-                                    modifier = Modifier.testTag("nav_${tab.route}")
-                                )
+                        Column {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp) {
+                                TOP_TABS.forEach { tab ->
+                                    val selected = currentRoute == tab.route
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        onClick = { navigateToTab(tab.route) },
+                                        colors = navItemColors,
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = stringResource(tab.labelRes)
+                                            )
+                                        },
+                                        label = { Text(stringResource(tab.labelRes)) },
+                                        modifier = Modifier.testTag("nav_${tab.route}")
+                                    )
+                                }
                             }
                         }
                     }
@@ -238,24 +263,47 @@ private fun AuthenticatedStauntonApp(
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                            TOP_TABS.forEach { tab ->
-                                val selected = currentRoute == tab.route
-                                NavigationRailItem(
-                                    selected = selected,
-                                    onClick = { navigateToTab(tab.route) },
-                                    colors = railItemColors,
-                                    icon = {
-                                        Icon(
-                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = stringResource(tab.labelRes)
-                                        )
-                                    },
-                                    label = { Text(stringResource(tab.labelRes)) },
-                                    modifier = Modifier.testTag("nav_rail_${tab.route}")
-                                )
+                        NavigationRail(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            windowInsets = WindowInsets(0, 0, 0, 0),
+                            modifier = Modifier.widthIn(min = if (compactRail) 68.dp else 80.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = if (compactRail) {
+                                    Arrangement.spacedBy(2.dp, Alignment.CenterVertically)
+                                } else {
+                                    Arrangement.spacedBy(8.dp, Alignment.Top)
+                                },
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                TOP_TABS.forEach { tab ->
+                                    val selected = currentRoute == tab.route
+                                    NavigationRailItem(
+                                        selected = selected,
+                                        onClick = { navigateToTab(tab.route) },
+                                        colors = railItemColors,
+                                        icon = {
+                                            Icon(
+                                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                                contentDescription = stringResource(tab.labelRes)
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = stringResource(tab.labelRes),
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("nav_rail_${tab.route}")
+                                    )
+                                }
                             }
                         }
+                        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
                     }
 
                     Box(modifier = Modifier.weight(1f).fillMaxSize()) {
@@ -275,6 +323,7 @@ private fun AuthenticatedStauntonApp(
                             composable(ROUTE_PUZZLES) {
                                 PuzzlesScreen(
                                     sessionVm = sessionVm,
+                                    puzzleVm = puzzleVm,
                                     onAnalyzeFen = { fen ->
                                         playVm.loadFromFen(fen, profile.displayName)
                                         navigateToTab(ROUTE_PLAY)

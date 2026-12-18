@@ -4,8 +4,11 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Discover locally installed Open Exchange (OEX) UCI chess engine packages without QUERY_ALL_PACKAGES -->
+    <!-- Discover locally installed Open Exchange (OEX) UCI chess engines via ChessEngineSupportLibrary -->
     <queries>
+        <intent>
+            <action android:name="intent.chess.provider.ENGINE" />
+        </intent>
         <intent>
             <action android:name="intent.action.chess.engines" />
         </intent>

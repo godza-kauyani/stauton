@@ -4,12 +4,12 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,7 +20,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -116,14 +115,17 @@ fun ChessBoardView(
         }
     }
 
-    val shape = RoundedCornerShape(4.dp)
+    val neoBitmaps = if (pieceSet == PieceSetStyle.NEO) rememberNeoPieceBitmaps() else null
+
+    val outerShape = RoundedCornerShape(3.dp)
+    val innerShape = RoundedCornerShape(1.5.dp)
     Box(
         modifier = modifier
             .aspectRatio(1f)
-            .shadow(4.dp, shape, clip = false)
-            .clip(shape)
+            .clip(outerShape)
             .background(boardTheme.frameColor)
-            .border(1.5.dp, boardTheme.frameColor, shape)
+            .padding(1.5.dp)
+            .clip(innerShape)
             .testTag("chess_board")
             .semantics {
                 contentDescription = "Interactive chessboard, ${if (position.sideToMove == PieceColor.WHITE) "White" else "Black"} to move"
@@ -279,7 +281,7 @@ fun ChessBoardView(
 
             // 2. Bold sans-serif corner coordinates (flush top-left & bottom-right)
             if (showCoordinates) {
-                val textSizePx = sqSize * 0.225f
+                val textSizePx = sqSize * 0.232f
                 coordPaintLeft.textSize = textSizePx
                 coordPaintRight.textSize = textSizePx
                 drawIntoCanvas { canvas ->
@@ -293,7 +295,7 @@ fun ChessBoardView(
                         canvas.nativeCanvas.drawText(
                             rankLabel,
                             sqSize * 0.055f,
-                            i * sqSize + sqSize * 0.24f,
+                            i * sqSize + sqSize * 0.235f,
                             coordPaintLeft
                         )
 
@@ -306,7 +308,7 @@ fun ChessBoardView(
                         canvas.nativeCanvas.drawText(
                             fileLabel,
                             (i + 1) * sqSize - sqSize * 0.055f,
-                            boardSide - sqSize * 0.06f,
+                            boardSide - sqSize * 0.055f,
                             coordPaintRight
                         )
                     }
@@ -344,7 +346,8 @@ fun ChessBoardView(
                     style = pieceSet,
                     topLeft = squareToTopLeft(sq, sqSize, flipped),
                     squareSize = sqSize,
-                    alpha = 1f
+                    alpha = 1f,
+                    neoBitmaps = neoBitmaps
                 )
             }
 
@@ -365,7 +368,8 @@ fun ChessBoardView(
                         style = pieceSet,
                         topLeft = Offset(ptr.x - lifted / 2f, ptr.y - lifted * 0.58f),
                         squareSize = lifted,
-                        alpha = 0.96f
+                        alpha = 0.96f,
+                        neoBitmaps = neoBitmaps
                     )
                 }
             }

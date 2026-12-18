@@ -37,8 +37,12 @@
     <string name="cd_more_options">More game options</string>
     <string name="cd_undo_move">Undo last move</string>
     <string name="cd_rescan_engines">Rescan installed OEX engines</string>
+    <string name="cd_pause_engine_match">Pause engine match</string>
+    <string name="cd_resume_engine_match">Resume engine match</string>
+    <string name="cd_swap_engines">Swap White and Black engines</string>
 
     <string name="action_new_game">New Game</string>
+    <string name="action_engine_vs_engine">Engine vs Engine</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_close">Close</string>
@@ -57,6 +61,8 @@
     <string name="action_start_game">Start Match</string>
     <string name="action_resign">Resign</string>
     <string name="action_offer_draw">Claim Draw</string>
+    <string name="action_adjudicate_draw">Adjudicate Draw</string>
+    <string name="action_adjudicate_resign">Adjudicate Loss (Side to Move)</string>
     <string name="action_promote_title">Promote Pawn</string>
     <string name="action_practice_opening">Drill Line</string>
     <string name="action_play_from_here">Play vs Engine</string>
@@ -78,10 +84,10 @@
     <string name="empty_archive_title">Your archive is quiet</string>
     <string name="empty_archive_body">Finish a match and tap save, or import any PGN file to inspect move accuracy, evaluation swings, and export annotated games.</string>
     <string name="empty_oex_title">No external OEX engines found</string>
-    <string name="empty_oex_body">Install any Open Exchange (OEX) chess engine app (such as Stockfish OEX) on this device, then tap Rescan. Staunton’s built-in engine is ready right now.</string>
+    <string name="empty_oex_body">Install any Open Exchange (OEX) chess engine app compatible with ChessEngineSupportLibrary (such as Stockfish OEX, Texel OEX, or Komodo OEX), then tap Rescan. Staunton’s built-in engine is ready right now.</string>
 
     <!-- Puzzles -->
-    <string name="puzzles_title">Tactics</string>
+    <string name="puzzles_title">Puzzles</string>
     <string name="puzzles_rating">Rating</string>
     <string name="puzzles_streak">Streak</string>
     <string name="puzzles_solved">Solved</string>
@@ -90,6 +96,32 @@
     <string name="puzzles_correct_step">Strong move! Keep going…</string>
     <string name="puzzles_solved_msg">Puzzle solved!</string>
     <string name="puzzles_wrong_msg">Not quite — try another tactic.</string>
+    <string name="puzzles_not_downloaded">Not downloaded yet</string>
+    <string name="puzzles_checking_db">Checking local puzzle database…</string>
+    <string name="puzzles_downloading_title">Downloading Lichess Database</string>
+    <string name="puzzles_importing_title">Importing Puzzle File</string>
+    <string name="puzzles_downloading_note">Stored locally in SQLite so puzzles work completely offline.</string>
+    <string name="puzzles_download_title">Download Lichess Database</string>
+    <string name="puzzles_download_body">Choose a pack from database.lichess.org to store on this device. Once saved, puzzles work completely offline.</string>
+    <string name="puzzles_import_file">Import .csv / .csv.zst / .csv.gz</string>
+    <string name="puzzles_import_file_menu">Import .csv / .zst file</string>
+    <string name="puzzles_lookup_menu">Find puzzle by ID</string>
+    <string name="puzzles_shuffle_menu">New offline batch</string>
+    <string name="puzzles_db_manager_title">Offline Puzzle Database</string>
+    <string name="puzzles_db_manager_menu">Offline database</string>
+    <string name="puzzles_open_lichess">Lichess</string>
+    <string name="puzzles_open_board">Board</string>
+    <string name="puzzles_skip">Skip</string>
+    <string name="puzzles_filters_title">Filters</string>
+    <string name="puzzles_step_ok_short">Keep going</string>
+    <string name="puzzles_wrong_short">Try again</string>
+    <string name="puzzles_solved_short">Solved</string>
+    <string name="puzzles_revealed_short">Solution</string>
+    <string name="puzzles_queue_menu">Queue</string>
+    <string name="cd_puzzle_filters">Filter puzzles by theme and difficulty</string>
+    <string name="cd_manage_database">Manage offline Lichess puzzle database</string>
+    <string name="cd_browse_puzzles">Browse loaded puzzles</string>
+    <string name="cd_puzzle_options">More puzzle options</string>
 
     <!-- Openings -->
     <string name="openings_title">Opening Book</string>

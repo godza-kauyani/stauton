@@ -5,12 +5,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -85,79 +87,54 @@ fun AuthScreen(
         )
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
+    @Composable
+    fun SignInContent(compact: Boolean) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+                .widthIn(max = 460.dp)
+                .fillMaxWidth(),
+            horizontalAlignment = if (compact) Alignment.Start else Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Text(
+                text = stringResource(R.string.app_name),
+                style = if (compact) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.displayLarge,
+                fontWeight = if (compact) FontWeight.Bold else null,
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = if (compact) TextAlign.Start else TextAlign.Center
+            )
+
+            Spacer(Modifier.height(4.dp))
+
+            Text(
+                text = stringResource(R.string.auth_tagline),
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = if (compact) TextAlign.Start else TextAlign.Center
+            )
+
+            Spacer(Modifier.height(if (compact) 6.dp else 10.dp))
+
+            Text(
+                text = stringResource(R.string.auth_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = if (compact) TextAlign.Start else TextAlign.Center
+            )
+
+            Spacer(Modifier.height(if (compact) 12.dp else 18.dp))
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp, if (compact) Alignment.Start else Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                // Crisp live preview of the Neo Green chessboard
-                ChessBoardView(
-                    position = initialBoard,
-                    boardTheme = BoardThemes.Tournament,
-                    pieceSet = PieceSetStyle.NEO,
-                    interactive = false,
-                    showCoordinates = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 300.dp)
-                )
+                FeaturePill(Icons.Rounded.Memory, stringResource(R.string.auth_feature_engines))
+                FeaturePill(Icons.Rounded.AutoGraph, stringResource(R.string.auth_feature_analysis))
+                FeaturePill(Icons.Rounded.Extension, stringResource(R.string.auth_feature_puzzles))
+                FeaturePill(Icons.Rounded.CloudDone, stringResource(R.string.auth_feature_sync))
+            }
 
-                Spacer(Modifier.height(24.dp))
-
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.displayLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(Modifier.height(4.dp))
-
-                Text(
-                    text = stringResource(R.string.auth_tagline),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(Modifier.height(10.dp))
-
-                Text(
-                    text = stringResource(R.string.auth_subtitle),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(Modifier.height(18.dp))
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    FeaturePill(Icons.Rounded.Memory, stringResource(R.string.auth_feature_engines))
-                    FeaturePill(Icons.Rounded.AutoGraph, stringResource(R.string.auth_feature_analysis))
-                    FeaturePill(Icons.Rounded.Extension, stringResource(R.string.auth_feature_puzzles))
-                    FeaturePill(Icons.Rounded.CloudDone, stringResource(R.string.auth_feature_sync))
-                }
-
-                Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(if (compact) 14.dp else 24.dp))
 
                 AnimatedVisibility(visible = errorMessage != null) {
                     Surface(
@@ -247,13 +224,79 @@ fun AuthScreen(
 
                 Spacer(Modifier.height(12.dp))
 
-                Text(
-                    text = stringResource(R.string.auth_privacy_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
+            Text(
+                text = stringResource(R.string.auth_privacy_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = if (compact) TextAlign.Start else TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+    ) {
+        val isSideBySide = maxWidth >= 720.dp || (maxWidth > maxHeight && maxWidth >= 540.dp)
+        val compactHeight = maxHeight < 480.dp
+
+        if (isSideBySide) {
+            val boardSize = minOf(maxHeight - 16.dp, maxWidth * 0.46f, 440.dp).coerceAtLeast(160.dp)
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = 920.dp)
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ChessBoardView(
+                        position = initialBoard,
+                        boardTheme = BoardThemes.Tournament,
+                        pieceSet = PieceSetStyle.NEO,
+                        interactive = false,
+                        showCoordinates = true,
+                        modifier = Modifier.size(boardSize)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState()),
+                        contentAlignment = if (compactHeight) Alignment.CenterStart else Alignment.Center
+                    ) {
+                        SignInContent(compact = compactHeight)
+                    }
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                ChessBoardView(
+                    position = initialBoard,
+                    boardTheme = BoardThemes.Tournament,
+                    pieceSet = PieceSetStyle.NEO,
+                    interactive = false,
+                    showCoordinates = true,
+                    modifier = Modifier
+                        .widthIn(max = 360.dp)
+                        .fillMaxWidth()
                 )
+                Spacer(Modifier.height(24.dp))
+                SignInContent(compact = false)
             }
         }
     }

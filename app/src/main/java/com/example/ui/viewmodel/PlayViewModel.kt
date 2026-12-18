@@ -2,6 +2,8 @@ package com.example.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.chess.BuiltInEngine
+import com.example.chess.ChessEngineInfo
 import com.example.chess.ChessMove
 import com.example.chess.ChessPosition
 import com.example.chess.ChessSound
@@ -28,6 +30,7 @@ import kotlinx.coroutines.launch
 
 enum class PlayMode(val label: String) {
     VS_ENGINE("vs Engine"),
+    ENGINE_VS_ENGINE("Engine vs Engine"),
     PASS_AND_PLAY("2 Players"),
     ANALYSIS("Analysis")
 }
@@ -66,7 +69,13 @@ data class PlayUiState(
     val blackClockMs: Long = 0L,
     val whiteName: String = "Player",
     val blackName: String = "Staunton Classic",
-    val eventName: String = "Staunton Match"
+    val eventName: String = "Staunton Match",
+    val whiteEngineId: String = BuiltInEngine.ENGINE_INFO.id,
+    val blackEngineId: String = BuiltInEngine.ENGINE_INFO.id,
+    val whiteEngineSkill: Int = 12,
+    val blackEngineSkill: Int = 12,
+    val engineMoveTimeMs: Int = 650,
+    val engineMatchPaused: Boolean = false
 ) {
     val isAtLatestPly: Boolean get() = viewPly == moves.size
     val isGameOver: Boolean get() = result != "*" || status.isOver
@@ -87,6 +96,24 @@ class PlayViewModel(
     private var engineJob: Job? = null
     private var analysisJob: Job? = null
     private var clockJob: Job? = null
+    private var engineGeneration: Int = 0
+    private var whiteEngineInfo: ChessEngineInfo? = null
+    private var blackEngineInfo: ChessEngineInfo? = null
+
+    init {
+        viewModelScope.launch {
+            engineCoordinator.selectedEngine.collect { engine ->
+                _state.update { s ->
+                    if (s.mode == PlayMode.VS_ENGINE) {
+                        if (s.humanSide == PieceColor.WHITE) s.copy(blackName = engine.name)
+                        else s.copy(whiteName = engine.name)
+                    } else {
+                        s
+                    }
+                }
+            }
+        }
+    }
 
     fun syncPlayerName(playerName: String) {
         val clean = playerName.ifBlank { "Player" }
@@ -111,6 +138,10 @@ class PlayViewModel(
         blackOverride: String? = null
     ) {
         cancelJobs()
+        if (mode != PlayMode.ENGINE_VS_ENGINE) {
+            engineCoordinator.closeMatchSessions()
+        }
+        engineCoordinator.newGame()
         val initialPos = ChessPosition.fromFen(startFen) ?: ChessPosition.initial()
         val records = mutableListOf<MoveRecord>()
         var cursor = initialPos
@@ -156,14 +187,125 @@ class PlayViewModel(
             whiteName = wName,
             blackName = bName,
             eventName = eventName,
-            liveEval = EngineEvaluation(engineName = engineName)
+            liveEval = if (status.isOver) {
+                terminalEvaluation(status, cursor.sideToMove)
+            } else {
+                EngineEvaluation(engineName = engineName)
+            }
         )
 
         maybeStartClock()
-        if (mode == PlayMode.ANALYSIS) {
-            triggerLiveAnalysis()
+        when {
+            status.isOver -> Unit
+            mode == PlayMode.VS_ENGINE && cursor.sideToMove != humanSide -> maybeTriggerEngineReply()
+            mode == PlayMode.ENGINE_VS_ENGINE -> maybeTriggerEngineReply()
+            else -> refreshEvaluation()
+        }
+    }
+
+    fun startEngineMatch(
+        whiteEngine: ChessEngineInfo,
+        blackEngine: ChessEngineInfo,
+        whiteSkill: Int,
+        blackSkill: Int,
+        moveTimeMs: Int,
+        timeControl: TimeControl,
+        eventName: String = "Engine Match",
+        fromCurrentPosition: Boolean = false
+    ) {
+        val prev = _state.value
+        val useCurrent = fromCurrentPosition &&
+            !prev.status.isOver &&
+            (prev.moves.isNotEmpty() || prev.startFen != ChessPosition.START_FEN)
+        val startFen = if (useCurrent) prev.startFen else ChessPosition.START_FEN
+        val records = if (useCurrent) prev.moves.take(prev.viewPly) else emptyList()
+        val cursor = if (useCurrent) {
+            prev.position
         } else {
+            ChessPosition.initial()
+        }
+
+        cancelJobs()
+        engineCoordinator.newGame()
+        whiteEngineInfo = whiteEngine
+        blackEngineInfo = blackEngine
+
+        val safeWhiteSkill = whiteSkill.coerceIn(1, 20)
+        val safeBlackSkill = blackSkill.coerceIn(1, 20)
+        val safeMoveTime = moveTimeMs.coerceIn(150, 5_000)
+        val sameEngine = whiteEngine.id == blackEngine.id
+        val wName = if (sameEngine) "${whiteEngine.name} (Lv $safeWhiteSkill)" else whiteEngine.name
+        val bName = if (sameEngine) "${blackEngine.name} (Lv $safeBlackSkill)" else blackEngine.name
+        val opening = if (startFen == ChessPosition.START_FEN) OpeningBook.detectOpening(records.map { it.san }) else null
+        val rep = countRepetitions(startFen, records, cursor.positionKey())
+        val status = cursor.status(rep)
+
+        _state.value = PlayUiState(
+            startFen = startFen,
+            moves = records,
+            viewPly = records.size,
+            position = cursor,
+            status = status,
+            mode = PlayMode.ENGINE_VS_ENGINE,
+            humanSide = PieceColor.WHITE,
+            flipped = if (useCurrent) prev.flipped else false,
+            detectedOpening = opening,
+            analysisEnabled = prev.analysisEnabled,
+            timeControl = timeControl,
+            whiteClockMs = timeControl.initialMs,
+            blackClockMs = timeControl.initialMs,
+            whiteName = wName,
+            blackName = bName,
+            eventName = eventName.ifBlank { "Engine Match" },
+            whiteEngineId = whiteEngine.id,
+            blackEngineId = blackEngine.id,
+            whiteEngineSkill = safeWhiteSkill,
+            blackEngineSkill = safeBlackSkill,
+            engineMoveTimeMs = safeMoveTime,
+            engineMatchPaused = false,
+            liveEval = if (status.isOver) {
+                terminalEvaluation(status, cursor.sideToMove)
+            } else {
+                EngineEvaluation(engineName = whiteEngine.name)
+            }
+        )
+
+        maybeStartClock()
+        if (!status.isOver) {
             maybeTriggerEngineReply()
+        }
+    }
+
+    fun toggleEngineMatchPaused() {
+        val s = _state.value
+        if (s.mode != PlayMode.ENGINE_VS_ENGINE || s.isGameOver) return
+        if (!s.engineMatchPaused) {
+            engineGeneration++
+            val hadEngine = engineJob?.isActive == true
+            engineJob?.cancel()
+            if (hadEngine) engineCoordinator.stopCurrentSearch()
+            _state.update { it.copy(engineMatchPaused = true, engineThinking = false) }
+            if (s.analysisEnabled) triggerLiveAnalysis()
+        } else {
+            val latestFen = s.moves.lastOrNull()?.fenAfter ?: s.startFen
+            val latestPos = if (s.isAtLatestPly) s.position else (ChessPosition.fromFen(latestFen) ?: ChessPosition.initial())
+            val rep = countRepetitions(s.startFen, s.moves, latestPos.positionKey())
+            val latestStatus = latestPos.status(rep)
+            _state.update {
+                it.copy(
+                    viewPly = it.moves.size,
+                    position = latestPos,
+                    status = latestStatus,
+                    selectedSquare = null,
+                    legalTargets = emptyList(),
+                    hintUci = null,
+                    engineMatchPaused = false
+                )
+            }
+            if (!latestStatus.isOver) {
+                if (clockJob?.isActive != true) maybeStartClock()
+                maybeTriggerEngineReply()
+            }
         }
     }
 
@@ -270,6 +412,7 @@ class PlayViewModel(
 
     private fun canHumanInteract(s: PlayUiState): Boolean {
         if (s.engineThinking) return false
+        if (s.mode == PlayMode.ENGINE_VS_ENGINE) return false
         if (s.mode == PlayMode.ANALYSIS) return !s.status.isOver
         if (s.isGameOver) return false
         if (!s.isAtLatestPly) return false
@@ -341,7 +484,12 @@ class PlayViewModel(
                 termination = termination,
                 detectedOpening = opening,
                 whiteClockMs = nextWhiteMs,
-                blackClockMs = nextBlackMs
+                blackClockMs = nextBlackMs,
+                liveEval = if (status.isOver) {
+                    terminalEvaluation(status, nextPos.sideToMove)
+                } else {
+                    it.liveEval
+                }
             )
         }
 
@@ -349,8 +497,17 @@ class PlayViewModel(
             clockJob?.cancel()
             analysisJob?.cancel()
         } else {
-            if (_state.value.analysisEnabled) triggerLiveAnalysis()
-            maybeTriggerEngineReply()
+            val updated = _state.value
+            val engineTurn = when (updated.mode) {
+                PlayMode.VS_ENGINE -> updated.position.sideToMove != updated.humanSide
+                PlayMode.ENGINE_VS_ENGINE -> !updated.engineMatchPaused && updated.isAtLatestPly
+                else -> false
+            }
+            if (engineTurn) {
+                maybeTriggerEngineReply()
+            } else {
+                refreshEvaluation()
+            }
         }
     }
 
@@ -358,47 +515,73 @@ class PlayViewModel(
         val s = _state.value
         val target = ply.coerceIn(0, s.moves.size)
         if (target == s.viewPly) return
+        val shouldPause = s.mode == PlayMode.ENGINE_VS_ENGINE && !s.engineMatchPaused && target != s.moves.size
+        if (shouldPause) {
+            engineGeneration++
+            val hadEngine = engineJob?.isActive == true
+            engineJob?.cancel()
+            if (hadEngine) engineCoordinator.stopCurrentSearch()
+        }
         val fen = if (target == 0) s.startFen else s.moves[target - 1].fenAfter
         val pos = ChessPosition.fromFen(fen) ?: ChessPosition.initial()
         val rep = countRepetitions(s.startFen, s.moves.take(target), pos.positionKey())
+        val nextStatus = pos.status(rep)
         _state.update {
             it.copy(
                 viewPly = target,
                 position = pos,
-                status = pos.status(rep),
+                status = nextStatus,
                 selectedSquare = null,
                 legalTargets = emptyList(),
-                hintUci = null
+                hintUci = null,
+                engineMatchPaused = if (shouldPause) true else it.engineMatchPaused,
+                engineThinking = if (shouldPause) false else it.engineThinking,
+                liveEval = when {
+                    nextStatus.isOver -> terminalEvaluation(nextStatus, pos.sideToMove)
+                    target == 0 && s.startFen == ChessPosition.START_FEN -> EngineEvaluation(engineName = engineCoordinator.selectedEngine.value.name)
+                    else -> it.liveEval
+                }
             )
         }
-        if (_state.value.analysisEnabled) triggerLiveAnalysis()
+        refreshEvaluation()
     }
 
     fun undoMove() {
         val s = _state.value
         if (s.moves.isEmpty()) return
+        engineGeneration++
+        val hadActiveSearch = engineJob?.isActive == true || analysisJob?.isActive == true
         engineJob?.cancel()
-        engineCoordinator.stopCurrentSearch()
+        analysisJob?.cancel()
+        if (hadActiveSearch) engineCoordinator.stopCurrentSearch()
         val pliesToDrop = if (s.mode == PlayMode.VS_ENGINE && s.moves.size >= 2 && s.position.sideToMove == s.humanSide) 2 else 1
         val kept = s.moves.dropLast(pliesToDrop)
         val fen = if (kept.isEmpty()) s.startFen else kept.last().fenAfter
         val pos = ChessPosition.fromFen(fen) ?: ChessPosition.initial()
+        val rep = countRepetitions(s.startFen, kept, pos.positionKey())
+        val nextStatus = pos.status(rep)
         _state.update {
             it.copy(
                 moves = kept,
                 viewPly = kept.size,
                 position = pos,
-                status = pos.status(1),
+                status = nextStatus,
                 selectedSquare = null,
                 legalTargets = emptyList(),
                 result = "*",
                 termination = "",
                 engineThinking = false,
+                engineMatchPaused = if (s.mode == PlayMode.ENGINE_VS_ENGINE) true else it.engineMatchPaused,
                 hintUci = null,
-                detectedOpening = if (s.startFen == ChessPosition.START_FEN) OpeningBook.detectOpening(kept.map { m -> m.san }) else null
+                detectedOpening = if (s.startFen == ChessPosition.START_FEN) OpeningBook.detectOpening(kept.map { m -> m.san }) else null,
+                liveEval = if (kept.isEmpty() && s.startFen == ChessPosition.START_FEN) {
+                    EngineEvaluation(engineName = engineCoordinator.selectedEngine.value.name)
+                } else {
+                    it.liveEval
+                }
             )
         }
-        if (_state.value.analysisEnabled) triggerLiveAnalysis()
+        refreshEvaluation()
     }
 
     fun flipBoard() {
@@ -408,12 +591,19 @@ class PlayViewModel(
     fun toggleAnalysis() {
         val next = !_state.value.analysisEnabled
         _state.update { it.copy(analysisEnabled = next, hintUci = null) }
-        if (next) triggerLiveAnalysis() else analysisJob?.cancel()
+        if (next) {
+            if (!_state.value.engineThinking) {
+                triggerLiveAnalysis()
+            }
+        } else if (analysisJob?.isActive == true) {
+            analysisJob?.cancel()
+            if (!_state.value.engineThinking) engineCoordinator.stopCurrentSearch()
+        }
     }
 
     fun requestHint() {
         val s = _state.value
-        if (s.engineThinking || s.status.isOver) return
+        if (s.engineThinking || s.status.isOver || s.mode == PlayMode.ENGINE_VS_ENGINE) return
         viewModelScope.launch {
             val eval = engineCoordinator.evaluateQuick(s.position, depth = 3)
             _state.update { it.copy(hintUci = eval.bestMoveUci, liveEval = eval) }
@@ -426,14 +616,16 @@ class PlayViewModel(
         cancelJobs()
         val loser = if (s.mode == PlayMode.VS_ENGINE) s.humanSide else s.position.sideToMove
         val res = if (loser == PieceColor.WHITE) "0-1" else "1-0"
-        _state.update { it.copy(result = res, termination = "Resignation", engineThinking = false) }
+        val term = if (s.mode == PlayMode.ENGINE_VS_ENGINE) "Adjudicated loss" else "Resignation"
+        _state.update { it.copy(result = res, termination = term, engineThinking = false, engineMatchPaused = false) }
     }
 
     fun claimDraw() {
         val s = _state.value
         if (s.isGameOver || s.mode == PlayMode.ANALYSIS) return
         cancelJobs()
-        _state.update { it.copy(result = "1/2-1/2", termination = "Agreed draw", engineThinking = false) }
+        val term = if (s.mode == PlayMode.ENGINE_VS_ENGINE) "Adjudicated draw" else "Agreed draw"
+        _state.update { it.copy(result = "1/2-1/2", termination = term, engineThinking = false, engineMatchPaused = false) }
     }
 
     fun buildPgn(includeEvals: Boolean = true): String {
@@ -476,30 +668,107 @@ class PlayViewModel(
             pgn = buildPgn(includeEvals = true),
             finalFen = lastFen,
             moveCount = s.moves.size.toLong(),
-            engineName = if (s.mode == PlayMode.VS_ENGINE) engineCoordinator.selectedEngine.value.name else "",
+            engineName = when (s.mode) {
+                PlayMode.VS_ENGINE -> engineCoordinator.selectedEngine.value.name
+                PlayMode.ENGINE_VS_ENGINE -> "${s.whiteName} vs ${s.blackName}".take(100)
+                else -> ""
+            },
             playerSide = playerSideStr,
             analyzed = false
         )
     }
 
+    private fun resolveMatchEngine(isWhite: Boolean): ChessEngineInfo {
+        val s = _state.value
+        val targetId = if (isWhite) s.whiteEngineId else s.blackEngineId
+        return engineCoordinator.engines.value.firstOrNull { it.id == targetId }
+            ?: (if (isWhite) whiteEngineInfo else blackEngineInfo)
+            ?: engineCoordinator.selectedEngine.value
+    }
+
     private fun maybeTriggerEngineReply() {
         val s = _state.value
-        if (s.mode != PlayMode.VS_ENGINE || s.isGameOver || s.position.sideToMove == s.humanSide) return
+        val shouldMove = when (s.mode) {
+            PlayMode.VS_ENGINE -> !s.isGameOver && s.position.sideToMove != s.humanSide && s.isAtLatestPly
+            PlayMode.ENGINE_VS_ENGINE -> !s.isGameOver && !s.engineMatchPaused && s.isAtLatestPly
+            else -> false
+        }
+        if (!shouldMove) return
+
+        val gen = ++engineGeneration
+        val hadActiveSearch = analysisJob?.isActive == true || engineJob?.isActive == true
+        analysisJob?.cancel()
         engineJob?.cancel()
+        if (hadActiveSearch) engineCoordinator.stopCurrentSearch()
+
         engineJob = viewModelScope.launch {
             _state.update { it.copy(engineThinking = true) }
             try {
-                // Brief natural delay so user sees their own move land
-                delay(180)
-                val pos = _state.value.position
-                val eval = engineCoordinator.search(pos) { info ->
-                    _state.update { it.copy(liveEval = info) }
+                val snapshot = _state.value
+                val leadDelayMs = if (snapshot.mode == PlayMode.ENGINE_VS_ENGINE && snapshot.moves.isNotEmpty()) {
+                    220L
+                } else {
+                    160L
                 }
-                _state.update { it.copy(engineThinking = false, liveEval = eval) }
-                val uci = eval.bestMoveUci ?: return@launch
-                val move = _state.value.position.parseUciMove(uci) ?: return@launch
-                if (_state.value.mode == PlayMode.VS_ENGINE && _state.value.position.sideToMove != _state.value.humanSide) {
+                delay(leadDelayMs)
+                if (gen != engineGeneration) return@launch
+
+                val current = _state.value
+                val pos = current.position
+                val posFen = pos.toFen()
+                val isWhite = pos.sideToMove == PieceColor.WHITE
+                val eval = if (current.mode == PlayMode.ENGINE_VS_ENGINE) {
+                    val engine = resolveMatchEngine(isWhite)
+                    val skill = if (isWhite) current.whiteEngineSkill else current.blackEngineSkill
+                    val remainingMs = if (isWhite) current.whiteClockMs else current.blackClockMs
+                    val effectiveTimeMs = if (current.timeControl != TimeControl.UNLIMITED && remainingMs > 0L) {
+                        minOf(current.engineMoveTimeMs, (remainingMs / 10L).coerceAtLeast(100L).toInt())
+                    } else {
+                        current.engineMoveTimeMs
+                    }
+                    val opts = engineCoordinator.options.value.copy(
+                        skillLevel = skill,
+                        moveTimeMs = effectiveTimeMs
+                    )
+                    val slot = if (isWhite) EngineCoordinator.SESSION_WHITE else EngineCoordinator.SESSION_BLACK
+                    engineCoordinator.searchWithEngine(engine, pos, opts, slot) { info ->
+                        if (gen == engineGeneration && _state.value.position.toFen() == posFen) {
+                            _state.update { it.copy(liveEval = info) }
+                        }
+                    }
+                } else {
+                    engineCoordinator.search(pos) { info ->
+                        if (gen == engineGeneration && _state.value.position.toFen() == posFen) {
+                            _state.update { it.copy(liveEval = info) }
+                        }
+                    }
+                }
+
+                if (gen != engineGeneration) {
+                    _state.update { it.copy(engineThinking = false) }
+                    return@launch
+                }
+                _state.update {
+                    it.copy(
+                        engineThinking = false,
+                        liveEval = if (it.position.toFen() == posFen) eval else it.liveEval
+                    )
+                }
+
+                val latest = _state.value
+                val stillValid = when (latest.mode) {
+                    PlayMode.VS_ENGINE -> !latest.isGameOver && latest.position.toFen() == posFen && latest.position.sideToMove != latest.humanSide
+                    PlayMode.ENGINE_VS_ENGINE -> !latest.isGameOver && !latest.engineMatchPaused && latest.position.toFen() == posFen
+                    else -> false
+                }
+                if (!stillValid) return@launch
+
+                val uci = eval.bestMoveUci
+                val move = uci?.let { latest.position.parseUciMove(it) }
+                if (move != null) {
                     applyMove(move)
+                } else if (latest.mode == PlayMode.ENGINE_VS_ENGINE) {
+                    _state.update { it.copy(engineMatchPaused = true) }
                 }
             } catch (e: CancellationException) {
                 _state.update { it.copy(engineThinking = false) }
@@ -508,8 +777,67 @@ class PlayViewModel(
         }
     }
 
+    private fun refreshEvaluation() {
+        val s = _state.value
+        if (s.status.isOver) {
+            analysisJob?.cancel()
+            return
+        }
+        if (s.analysisEnabled) {
+            triggerLiveAnalysis()
+            return
+        }
+        if (s.viewPly == 0 && s.startFen == ChessPosition.START_FEN) {
+            analysisJob?.cancel()
+            return
+        }
+        if (s.engineThinking) return
+        triggerQuickEval()
+    }
+
+    private fun triggerQuickEval() {
+        if (analysisJob?.isActive == true) {
+            analysisJob?.cancel()
+            if (!_state.value.engineThinking) engineCoordinator.stopCurrentSearch()
+        }
+        val s = _state.value
+        if (s.status.isOver || s.engineThinking) return
+        val targetPos = s.position
+        val targetFen = targetPos.toFen()
+        analysisJob = viewModelScope.launch {
+            try {
+                // Brief debounce so rapid move stepping only evaluates the resting position
+                delay(90)
+                if (_state.value.position.toFen() != targetFen || _state.value.engineThinking) return@launch
+                val eval = engineCoordinator.evaluateQuick(targetPos, depth = 3)
+                if (_state.value.position.toFen() == targetFen) {
+                    _state.update { it.copy(liveEval = eval) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
+
+    private fun terminalEvaluation(status: GameStatus, sideToMove: PieceColor): EngineEvaluation {
+        val engineName = engineCoordinator.selectedEngine.value.name
+        return if (status == GameStatus.CHECKMATE) {
+            val whiteWon = sideToMove == PieceColor.BLACK
+            EngineEvaluation(
+                scoreCp = if (whiteWon) 2000 else -2000,
+                mateIn = 0,
+                engineName = engineName
+            )
+        } else {
+            EngineEvaluation(scoreCp = 0, mateIn = null, engineName = engineName)
+        }
+    }
+
     private fun triggerLiveAnalysis() {
-        analysisJob?.cancel()
+        if (analysisJob?.isActive == true) {
+            analysisJob?.cancel()
+            if (!_state.value.engineThinking) engineCoordinator.stopCurrentSearch()
+        }
         val s = _state.value
         if (s.status.isOver) return
         val targetPos = s.position
@@ -537,12 +865,16 @@ class PlayViewModel(
             while (isActive) {
                 delay(200)
                 val s = _state.value
-                if (s.isGameOver || s.moves.isEmpty()) continue
+                if (s.isGameOver) continue
+                if (s.mode == PlayMode.ENGINE_VS_ENGINE && s.engineMatchPaused) continue
+                if (s.moves.isEmpty() && !(s.mode == PlayMode.ENGINE_VS_ENGINE && s.engineThinking)) continue
                 if (s.position.sideToMove == PieceColor.WHITE) {
                     val next = (s.whiteClockMs - 200L).coerceAtLeast(0L)
                     if (next == 0L) {
+                        engineGeneration++
                         engineJob?.cancel()
-                        _state.update { it.copy(whiteClockMs = 0L, result = "0-1", termination = "Time forfeit", engineThinking = false) }
+                        engineCoordinator.stopCurrentSearch()
+                        _state.update { it.copy(whiteClockMs = 0L, result = "0-1", termination = "Time forfeit", engineThinking = false, engineMatchPaused = false) }
                         break
                     } else {
                         _state.update { it.copy(whiteClockMs = next) }
@@ -550,8 +882,10 @@ class PlayViewModel(
                 } else {
                     val next = (s.blackClockMs - 200L).coerceAtLeast(0L)
                     if (next == 0L) {
+                        engineGeneration++
                         engineJob?.cancel()
-                        _state.update { it.copy(blackClockMs = 0L, result = "1-0", termination = "Time forfeit", engineThinking = false) }
+                        engineCoordinator.stopCurrentSearch()
+                        _state.update { it.copy(blackClockMs = 0L, result = "1-0", termination = "Time forfeit", engineThinking = false, engineMatchPaused = false) }
                         break
                     } else {
                         _state.update { it.copy(blackClockMs = next) }
@@ -573,6 +907,7 @@ class PlayViewModel(
     }
 
     private fun cancelJobs() {
+        engineGeneration++
         engineJob?.cancel()
         analysisJob?.cancel()
         clockJob?.cancel()
@@ -582,6 +917,7 @@ class PlayViewModel(
     override fun onCleared() {
         super.onCleared()
         cancelJobs()
+        engineCoordinator.closeMatchSessions()
     }
 }
 

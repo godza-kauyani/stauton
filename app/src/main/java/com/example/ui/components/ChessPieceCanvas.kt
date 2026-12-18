@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -9,6 +10,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -16,10 +19,48 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.example.R
 import com.example.chess.Piece
 import com.example.chess.PieceColor
 import com.example.chess.PieceType
 import com.example.ui.theme.PieceSetStyle
+import kotlin.math.roundToInt
+
+private object NeoPieceBitmapCache {
+    @Volatile
+    private var bitmaps: Map<Pair<PieceType, PieceColor>, ImageBitmap>? = null
+
+    fun getOrLoad(resources: android.content.res.Resources): Map<Pair<PieceType, PieceColor>, ImageBitmap> {
+        bitmaps?.let { return it }
+        return synchronized(this) {
+            bitmaps?.let { return it }
+            mapOf(
+                (PieceType.PAWN to PieceColor.WHITE) to ImageBitmap.imageResource(resources, R.drawable.piece_neo_wp),
+                (PieceType.ROOK to PieceColor.WHITE) to ImageBitmap.imageResource(resources, R.drawable.piece_neo_wr),
+                (PieceType.KNIGHT to PieceColor.WHITE) to ImageBitmap.imageResource(resources, R.drawable.piece_neo_wn),
+                (PieceType.BISHOP to PieceColor.WHITE) to ImageBitmap.imageResource(resources, R.drawable.piece_neo_wb),
+                (PieceType.QUEEN to PieceColor.WHITE) to ImageBitmap.imageResource(resources, R.drawable.piece_neo_wq),
+                (PieceType.KING to PieceColor.WHITE) to ImageBitmap.imageResource(resources, R.drawable.piece_neo_wk),
+                (PieceType.PAWN to PieceColor.BLACK) to ImageBitmap.imageResource(resources, R.drawable.piece_neo_bp),
+                (PieceType.ROOK to PieceColor.BLACK) to ImageBitmap.imageResource(resources, R.drawable.piece_neo_br),
+                (PieceType.KNIGHT to PieceColor.BLACK) to ImageBitmap.imageResource(resources, R.drawable.piece_neo_bn),
+                (PieceType.BISHOP to PieceColor.BLACK) to ImageBitmap.imageResource(resources, R.drawable.piece_neo_bb),
+                (PieceType.QUEEN to PieceColor.BLACK) to ImageBitmap.imageResource(resources, R.drawable.piece_neo_bq),
+                (PieceType.KING to PieceColor.BLACK) to ImageBitmap.imageResource(resources, R.drawable.piece_neo_bk)
+            ).also { bitmaps = it }
+        }
+    }
+}
+
+@Composable
+fun rememberNeoPieceBitmaps(): Map<Pair<PieceType, PieceColor>, ImageBitmap> {
+    val resources = LocalContext.current.resources
+    return remember(resources) { NeoPieceBitmapCache.getOrLoad(resources) }
+}
 
 private data class PiecePalette(
     val fillTop: Color,
@@ -62,13 +103,16 @@ fun ChessPieceIcon(
     style: PieceSetStyle,
     modifier: Modifier = Modifier
 ) {
+    val neoBitmaps = if (style == PieceSetStyle.NEO) rememberNeoPieceBitmaps() else null
     Canvas(modifier = modifier) {
+        val side = minOf(size.width, size.height)
         drawChessPiece(
             piece = piece,
             style = style,
-            topLeft = Offset.Zero,
-            squareSize = minOf(size.width, size.height),
-            alpha = 1f
+            topLeft = Offset((size.width - side) / 2f, (size.height - side) / 2f),
+            squareSize = side,
+            alpha = 1f,
+            neoBitmaps = neoBitmaps
         )
     }
 }
@@ -78,8 +122,23 @@ fun DrawScope.drawChessPiece(
     style: PieceSetStyle,
     topLeft: Offset,
     squareSize: Float,
-    alpha: Float = 1f
+    alpha: Float = 1f,
+    neoBitmaps: Map<Pair<PieceType, PieceColor>, ImageBitmap>? = null
 ) {
+    if (style == PieceSetStyle.NEO) {
+        val bmp = neoBitmaps?.get(piece.type to piece.color)
+        if (bmp != null) {
+            val sz = squareSize.roundToInt().coerceAtLeast(1)
+            drawImage(
+                image = bmp,
+                dstOffset = IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()),
+                dstSize = IntSize(sz, sz),
+                alpha = alpha,
+                filterQuality = FilterQuality.High
+            )
+            return
+        }
+    }
     val scale = squareSize / 100f
     withTransform({
         translate(left = topLeft.x, top = topLeft.y)

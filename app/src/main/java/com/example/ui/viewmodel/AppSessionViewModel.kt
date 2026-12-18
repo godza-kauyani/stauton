@@ -16,6 +16,7 @@ import com.example.data.SavedGame
 import com.example.data.UiState
 import com.example.data.UserProfile
 import com.example.data.unwrapFirestoreFlowError
+import com.example.ui.theme.AppAppearance
 import com.example.ui.theme.BoardThemes
 import com.example.ui.theme.PieceSetStyle
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -43,7 +44,7 @@ class AppSessionViewModel(
 ) : ViewModel() {
 
     private var migrationChecked = false
-    private val migrationKey = booleanPreferencesKey("migrated_neo_green_v1_$currentUserId")
+    private val migrationKey = booleanPreferencesKey("migrated_neo_green_v2_$currentUserId")
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
@@ -51,28 +52,7 @@ class AppSessionViewModel(
     private val _localProfile = MutableStateFlow(
         UserProfile(userId = currentUserId, displayName = initialDisplayName.ifBlank { "Player" })
     )
-
-    val profile: StateFlow<UserProfile> = repository.observeUserProfile(currentUserId)
-        .map { remote ->
-            if (remote != null) {
-                val effective = maybeMigrateDefaultTheme(remote)
-                _localProfile.value = effective
-                SoundPlayer.enabled = effective.soundEnabled
-                effective
-            } else {
-                _localProfile.value
-            }
-        }
-        .catch { error ->
-            val root = unwrapFirestoreFlowError(error)
-            Log.w(TAG, "Profile stream error: ${root.message}")
-            emit(_localProfile.value)
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = _localProfile.value
-        )
+    val profile: StateFlow<UserProfile> = _localProfile.asStateFlow()
 
     val gamesState: StateFlow<UiState<List<SavedGame>>> = repository.observeGames(currentUserId)
         .map<List<SavedGame>, UiState<List<SavedGame>>> { UiState.Success(it) }
@@ -98,6 +78,20 @@ class AppSessionViewModel(
 
     init {
         viewModelScope.launch {
+            repository.observeUserProfile(currentUserId)
+                .catch { error ->
+                    val root = unwrapFirestoreFlowError(error)
+                    Log.w(TAG, "Profile stream unavailable offline: ${root.message}")
+                }
+                .collect { remote ->
+                    if (remote != null) {
+                        val effective = maybeMigrateDefaultTheme(remote)
+                        _localProfile.value = effective
+                        SoundPlayer.enabled = effective.soundEnabled
+                    }
+                }
+        }
+        viewModelScope.launch {
             repository.ensureUserProfile(initialDisplayName.ifBlank { "Player" })
         }
         rescanEngines(silent = true)
@@ -111,10 +105,15 @@ class AppSessionViewModel(
             val alreadyDone = prefs[migrationKey] == true
             if (!alreadyDone) {
                 appContext.stauntonUiPrefs.edit { it[migrationKey] = true }
-                if (remote.boardThemeId == BoardThemes.Walnut.id && remote.pieceSetId == PieceSetStyle.STAUNTON.id) {
+                if (
+                    remote.boardThemeId != BoardThemes.Tournament.id ||
+                    remote.pieceSetId != PieceSetStyle.NEO.id ||
+                    remote.appAppearance != AppAppearance.DARK.name
+                ) {
                     val upgraded = remote.copy(
                         boardThemeId = BoardThemes.Tournament.id,
-                        pieceSetId = PieceSetStyle.NEO.id
+                        pieceSetId = PieceSetStyle.NEO.id,
+                        appAppearance = AppAppearance.DARK.name
                     )
                     repository.updatePreferences(upgraded)
                     return upgraded
